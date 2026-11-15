@@ -11,8 +11,10 @@ inference:
     small_max_gb: 10    # 总显存 ≤10GB → small
     medium_max_gb: 22   # 总显存 ≤22GB → medium，否则 large
     mps_profile: medium # Apple MPS 无法读显存时的默认档
-  # 固定使用本仓库 97 类战场 RT-DETR 权重（勿回退 rtdetr-l / war_ship / dota）
+  # Use the 97-class battlefield model; profile-specific filenames share these weights.
   detection_model: models/checkpoints/battlefield_rtdetr.pt
+  # A missing profile checkpoint may use the same 97-class release alias.
+  detection_fallback_model: models/checkpoints/battlefield_rtdetr.pt
   mask2former_model: facebook/mask2former-swin-tiny-ade-semantic
   semantic_comm_model: google/flan-t5-small
   page_index_model: paraphrase-MiniLM-L6-v2
