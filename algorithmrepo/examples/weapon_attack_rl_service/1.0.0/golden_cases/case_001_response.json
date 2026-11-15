@@ -1,0 +1,50 @@
+{
+ "ok": true,
+ "request_id": "wa-svc-demo-001",
+ "trace_id": "trace-wa-svc-demo",
+ "algorithm_id": "weapon_attack_rl_service",
+ "version": "1.0.0",
+ "outputs": {
+  "algorithm": "Weapon-Attack-RL",
+  "policy_variant": "ppo",
+  "attack_events": [
+   {
+    "platform_id": "P1",
+    "target_id": "T1",
+    "weapon_model": "雷石",
+    "rounds": 3,
+    "mode": "salvo_ripple",
+    "mode_name": "齐射+连射",
+    "t_start_s": 2.0,
+    "t_end_s": 12.0,
+    "width_s": 10.0,
+    "channels": [
+     1,
+     2,
+     1
+    ],
+    "launch_times_s": [
+     2.0,
+     2.0,
+     12.0
+    ],
+    "action": 8,
+    "weapon_index": 0,
+    "mode_id": 2,
+    "expected_pk": 0.875,
+    "score": 0.49096699401561705,
+    "assessment": {
+     "distance_m": 30459.942223276434,
+     "closing_mps": 387.7370913721602,
+     "urgency_s": 78.55823675646286,
+     "target_speed_mps": 463.06427698723985,
+     "value": 0.7325337074464195
+    }
+   }
+  ]
+ },
+ "usage": {
+  "latency_ms": 0.445
+ },
+ "error": null
+}

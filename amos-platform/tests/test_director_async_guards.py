@@ -231,6 +231,32 @@ def test_submission_failure_is_not_reported_as_completed_analysis(configured):
     assert runtime.get_engine().clock["running"] is False
 
 
+def test_continue_does_not_clear_an_unavailable_authorization_target_error(configured):
+    runtime, director = configured
+    checkpoint(director, gate=True, status="awaiting_operator")
+    director._state.update(director_status="error", last_error="No eligible target")
+    with pytest.raises(DirectorError, match="No eligible target"):
+        director.action("start_auto")
+    assert director.state()["last_error"] == "No eligible target"
+    assert runtime.get_engine().clock["running"] is False
+
+
+def test_carrier_execution_waits_for_its_planning_checkpoint(configured):
+    runtime, director = configured
+    director.configure(scenario_id="air-space-sea-carrier-strike", mode="integration")
+    plan = next(cp for cp in director._scenario["demo_checkpoints"] if cp["checkpoint_id"] == "ASC-CP-PLAN")
+    wave = next(cp for cp in director._scenario["demo_checkpoints"] if cp["checkpoint_id"] == "ASC-CP-WAVE1")
+    assert plan["block_until_analysis_complete"] is True
+    director._state["current_checkpoint"] = {
+        "checkpoint_id": plan["checkpoint_id"],
+        "analysis_status": "running", "analysis_blocking": plan["block_until_analysis_complete"],
+        "submission": {"workflow_id": "wf-planning"},
+    }
+    with pytest.raises(DirectorError, match="analysis is not completed"):
+        director._reach_checkpoint(wave)
+    assert director.state()["current_checkpoint"]["checkpoint_id"] == "ASC-CP-PLAN"
+
+
 def test_history_sweep_cannot_resume_after_stop(configured, monkeypatch):
     runtime, director = configured
     # No checkpoint is needed: previously this path could resume the engine

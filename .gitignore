@@ -34,3 +34,7 @@ amos-platform/.playwright/
 /.algolib/
 /build*/
 /web/
+
+# Native Windows release caches and generated customer packages
+/.windows-build/
+/artifacts/windows-native/

@@ -820,6 +820,7 @@ class CommanderAgent:
         attempted_keys = set()
         last_error = None
         discovery_retries = 0
+        capacity_deadline = time.monotonic() + self.request_timeout
         while True:
             lease = self.lease_manager.acquire_one(
                 role_needed,
@@ -830,6 +831,14 @@ class CommanderAgent:
                 required_skills=required_skills,
             )
             if lease is None:
+                matching_busy = getattr(self.lease_manager, "has_matching_lease", None)
+                if (matching_busy and time.monotonic() < capacity_deadline
+                        and matching_busy(role_needed, required_skill=required_skill,
+                                          required_skills=required_skills,
+                                          exclude_keys=attempted_keys)):
+                    self._trace("agent_capacity_wait", role=role_needed, work_item=work_item)
+                    time.sleep(max(0.25, self.agent_discovery_retry_interval))
+                    continue
                 if not attempted_keys and discovery_retries < self.agent_discovery_retries:
                     discovery_retries += 1
                     self._trace(
@@ -3725,11 +3734,21 @@ class CommanderAgent:
             raise ValueError(f"No role or requiredSkill mapping for invoke={activatity.name}")
 
         payload, stream = self._build_bpel_task_payload(activatity, context)
+        previous_trace = tuple(context.get("trace", [])) # 保留调用前的事件对象，避免把同一活动上一次运行的错误当成本次原因。
+        previous_event_ids = {id(event) for event in previous_trace} # 快速区分本次分派新产生的异常记录。
+        previous_error = context.get("last_error") # 区分本次委派直接写入的错误与旧检查点的错误。
         if activatity.dispatch_mode == "parallel":
             success = self.delegate_parallel_task(dispatch_key, payload, stream=stream)
         else:
             success = self.delegate_task(dispatch_key, payload, stream=stream)
         with self._checkpoint_lock:
+            if not success: # 布尔失败也需要带回原始错误，不能只显示通用活动编号。
+                failures = [event for event in reversed(context.get("trace", [])) if id(event) not in previous_event_ids and event.get("work_item") == payload.get("work_item") and event.get("error")] # 仅提取本工作项本次调用产生的异常。
+                failure = next((event for event in failures if event.get("traceback")), failures[0] if failures else {}) # 优先保留原始异常堆栈，避免被后续故障转移摘要覆盖。
+                direct_error = context.get("last_error") if context.get("last_error") != previous_error else None # 本次委派已提供具体错误时同样予以保留。
+                detail = str(failure.get("error") or direct_error or f"Agent {dispatch_key} did not return a successful result") # 优先使用本次原始异常，避免覆盖为通用活动编号。
+                context["last_error"] = f"Activity {activatity.activatity_id} failed: {detail}" # 将原始超时或服务错误传递给界面与检查点。
+                context["last_error_details"] = {key: failure[key] for key in ("error", "error_type", "traceback", "target", "work_item") if key in failure} # 保存结构化证据供诊断读取。
             output_key = self._context_key_for_bpel_variable(activatity.output_variable)
             collection_key = self._output_collection_key_for_activity(activatity.activatity_id)
             result_role = activatity.role or self._runtime_role_for_dispatch(dispatch_key)

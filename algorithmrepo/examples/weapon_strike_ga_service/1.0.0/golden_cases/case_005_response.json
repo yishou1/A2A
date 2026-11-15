@@ -1,0 +1,97 @@
+{
+  "ok": true,
+  "request_id": "wa-ga-demo-005",
+  "trace_id": "trace-wa-ga-demo",
+  "algorithm_id": "weapon_strike_ga_service",
+  "version": "1.0.0",
+  "outputs": {
+    "effective_params": {
+      "salvo_ratio": 1.0,
+      "seed": 4205,
+      "weights": {
+        "concentration": 0.1,
+        "hit_prob": 0.4,
+        "resource": 0.2,
+        "time": 0.4
+      },
+      "ripple_interval_s": 0.5,
+      "mode_switch_delay_s": 1.0,
+      "p_saturation": 0.99,
+      "time_reference_s": 1.0,
+      "round_reference": 100.0,
+      "concentration_reference": 100.0,
+      "reference_tnt_kg": "max_single",
+      "ripple_order": "by_hit_prob"
+    },
+    "mode": 1,
+    "mode_name": "齐射",
+    "score": 0.791,
+    "score_breakdown": {
+      "hit_term": 0.4,
+      "p_capped": 0.99,
+      "resource_term": -0.009000000000000001,
+      "time_term": 0.4,
+      "weights_effective": {
+        "concentration": 0.1,
+        "hit_prob": 0.4,
+        "resource": 0.2,
+        "time": 0.4
+      }
+    },
+    "selected_weapons": {
+      "105": 3
+    },
+    "selection_summary": [
+      {
+        "count": 3,
+        "hit_probability": 0.82,
+        "tnt_kg": 60.0,
+        "weapon_id": 105,
+        "weapon_model": "E型"
+      }
+    ],
+    "solver_stats": {
+      "algorithm": "genetic_algorithm",
+      "evaluations": 187,
+      "generations": 100,
+      "population": 50,
+      "seed": 4205
+    },
+    "target_id": "T-05",
+    "total_hit_probability": 0.9941679999999999,
+    "total_hit_probability_client_product": 0.5513679999999999,
+    "total_time_s": 0.0,
+    "total_tnt_kg": 180.0,
+    "warnings": [
+      "未启用网络初始化：混合占比、时间参数或评分参考尺度超出网络训练配置，本次沿用原遗传搜索"
+    ],
+    "weapon_count": 3,
+    "weapon_ids": [
+      105,
+      105,
+      105
+    ],
+    "algorithm": "Weapon-Strike-GA",
+    "policy_variant": "genetic_algorithm",
+    "overridden_params": {
+      "salvo_ratio": 1.0,
+      "weights": {
+        "hit_prob": 0.4,
+        "time": 0.4,
+        "resource": 0.2,
+        "concentration": 0.1
+      },
+      "seed": 4205
+    },
+    "ignored_params": {
+      "unknown_demo_key": "应被忽略"
+    },
+    "solver_implementation": {
+      "engine": "native_cpp14",
+      "release": "2026-10-27-structured-network-native",
+      "source_sha256": "810cd2057ac77d52a4fecad94a074ebc1bba62b26ef626427d6467f4f8aa532f",
+      "executable_sha256": "8ebedf1505e8121711af155e5ea7eda7eb5cfebbd264bc1bee5c6e5a65ec8672",
+      "initialization": "genetic_fallback"
+    }
+  }
+}

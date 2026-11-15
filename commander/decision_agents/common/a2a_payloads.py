@@ -52,6 +52,13 @@ def build_agent_request_payload(agent_name: str, payload: dict[str, Any]) -> dic
     _merge_request_fields(request_payload, payload)
     _merge_nested_request_fields(request_payload, payload)
 
+    if agent_name == "decision_planning_agent":  # 调度输出不能丢失原任务中已生成的真实攻击组合。
+        mission = context.get("mission_input") if isinstance(context.get("mission_input"), dict) else {}  # Commander原上下文仍携带Gateway核验后的任务输入。
+        native_candidates = [row for row in mission.get("candidate_plans") or [] if isinstance(row, dict) and str(row.get("id") or "").startswith("native-strike-")]  # 只合并本次明确标记的求解器候选，不改变其他任务的合并策略。
+        if native_candidates:  # 当前任务确实调用了攻击组合算法时才补入后续决策。
+            ids = {row["id"] for row in native_candidates}  # 相同候选采用原始求解结果，避免调度层改写数量。
+            request_payload["candidate_plans"] = deepcopy(native_candidates) + [row for row in request_payload.get("candidate_plans") or [] if isinstance(row, dict) and row.get("id") not in ids]  # 保留其他来源候选并按编号去重。
+
     workflow_id = payload.get("workflow_id") or context.get("workflow_id")
     if workflow_id and "request_id" not in request_payload:
         request_payload["request_id"] = str(workflow_id)

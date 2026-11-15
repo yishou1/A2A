@@ -1,0 +1,8 @@
+type: raw_tensor_to_json
+outputs:
+  - tensor_name: target_logits
+    json_path: $.target_logits
+  - tensor_name: role_logits
+    json_path: $.role_logits
+  - tensor_name: value
+    json_path: $.value

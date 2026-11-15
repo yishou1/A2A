@@ -1,0 +1,43 @@
+{
+  "request_id": "coord-edge-003",
+  "trace_id": "trace-coord-edge",
+  "algorithm_id": "marl_coordinated_strike_service",
+  "version": "1.0.0",
+  "backend_type": "python_http_service",
+  "inputs": {
+    "situation": {
+      "targets": [
+        {
+          "target_id": "T-HI",
+          "threat_score": 0.95,
+          "lat": 30.52,
+          "lon": 114.39
+        }
+      ],
+      "strike_assets": [
+        {
+          "asset_id": "A-1",
+          "strike_time": 8.0,
+          "available": false,
+          "remaining_ammo": 0.0
+        },
+        {
+          "asset_id": "A-2",
+          "strike_time": 9.0,
+          "available": false,
+          "remaining_ammo": 0.0
+        },
+        {
+          "asset_id": "A-3",
+          "strike_time": 10.0,
+          "available": false,
+          "remaining_ammo": 0.0
+        }
+      ]
+    },
+    "deterministic": true,
+    "call_and_response": true,
+    "algo": "a3c"
+  },
+  "params": {}
+}

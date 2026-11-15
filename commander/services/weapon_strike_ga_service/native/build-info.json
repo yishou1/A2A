@@ -1,0 +1,22 @@
+{
+  "release": "2026-10-27-structured-network-native",
+  "compiler": "VS2017 v141 19.16",
+  "standard": "C++14",
+  "runtime": "MT",
+  "subsystem": "6.01",
+  "source_sha256": "810cd2057ac77d52a4fecad94a074ebc1bba62b26ef626427d6467f4f8aa532f",
+  "source_files_sha256": {
+    "WeaponStrikeSolver.cpp": "8d4e67fc396bab57031c37d8303e34b80250c20301a66dfffe703efff9d40c40",
+    "WeaponStrikeSolver.h": "11194a3578ae981ee4fc97ea18185672333c23de2c85ebcb87678550ed96b015",
+    "WeaponStrikeTypes.h": "b1da1f902d99edda1db932e440fa4986df5265883a9cec1731e6621ce8d8f430",
+    "WeaponStrikeEvaluator.h": "79314b51a789b46dbc73ef91c96755ce36c85e5ab718256898cf300d0d76f030",
+    "StrikeRandom.h": "79101683442d58448114f0c1ad99aaa83ff2fba39c5e0ee6eee007fecf394b21",
+    "detail/StructuredInitializer.h": "654d8fc9fe860b21b4abcfe6fccbe1041b38247acd80d66baaf3f64487a566e0",
+    "detail/StructuredInitializer.inl": "b184e9eef7c3fa8ba541bbcfebb3ea2200da8945b4a8b623a8878984ea59f72a",
+    "detail/StructuredModelWeights.h": "f965d98d8491a5e3d1f9ba8ce8480caf5784dd96ced68299fbb3a65d43cb641d",
+    "optional/WeaponStrikeJson.h": "da223f9c307cd3977744b0d57d05bc84eeabe8b1ed1590313ec8d19b86132cfb",
+    "optional/third_party/nlohmann/json.hpp": "9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6"
+  },
+  "executable_sha256": "8ebedf1505e8121711af155e5ea7eda7eb5cfebbd264bc1bee5c6e5a65ec8672",
+  "windows7_execution_verified": false
+}

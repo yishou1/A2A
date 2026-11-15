@@ -541,7 +541,7 @@ def build_air_space_sea_carrier_strike_scenario() -> dict[str, Any]:
         "demo_controls": {"recommended_speed": 32, "duration_sec": 6000, "auto_agent_interval_sec": 600, "show_truth": False, "latest_visual_only": True, "auto_stop": True, "advance_while_analyzing": True},
         "default_seed": 76091, "supported_modes": ["integration", "demonstration"],
         "functional_agents": scenario_agents(), "required_agents": required_backend_roles(),
-        "algorithm_coverage": planned_algorithms("clustering", "association", "linear_regression", "logistic_regression", "random_forest", "neural_network", "naive_bayes_network", "large_language_model", "retrieval_augmented_generation", "agent_collaboration", "federated_learning", "reinforcement_learning", "explainable_ai", "multimodal_fusion", "time_series_prediction", "real_time_object_detection", "change_detection", "multi_target_tracking", "graph_neural_network"),
+        "algorithm_coverage": planned_algorithms("clustering", "association", "linear_regression", "logistic_regression", "random_forest", "neural_network", "naive_bayes_network", "large_language_model", "retrieval_augmented_generation", "agent_collaboration", "federated_learning", "reinforcement_learning", "explainable_ai", "multimodal_fusion", "time_series_prediction", "real_time_object_detection", "change_detection", "multi_target_tracking", "graph_neural_network", "weapon_strike_ga_service"),
         "function_point_coverage": planned_function_points(*[f"KC-{index:02d}" for index in range(1, 29)]),
         "conditional_function_points": ["KC-03", "KC-26"],
         "function_runtime_triggers": {"KC-22": {"event": "authorized_fire_command", "offset_sec": 0}, "KC-23": {"event": "authorized_fire_command", "offset_sec": 5}, "KC-24": {"event": "authorized_fire_command", "offset_sec": 15}, "KC-25": {"event": "weapon_hit", "offset_sec": 0}, "KC-02": {"event": "weapon_hit", "offset_sec": 15}, "KC-27": {"event": "weapon_hit", "offset_sec": 30}, "KC-28": {"event": "damage_assessment_confirmed", "offset_sec": 0}},
@@ -549,7 +549,7 @@ def build_air_space_sea_carrier_strike_scenario() -> dict[str, Any]:
             {"checkpoint_id": "ASC-CP-SAT", "title": "卫星机场线索就绪", "min_elapsed_sec": 390, "conditions": {"stable_track_count_at_least": 1, "media_ids_released": ["ASC-MEDIA-01"]}, "pause": False, "submit_analysis": True, "block_until_analysis_complete": False},
             {"checkpoint_id": "ASC-CP-FIX", "title": "机场与民用港区复核输入就绪", "min_elapsed_sec": 1290, "conditions": {"stable_track_count_at_least": 2, "media_ids_released": ["ASC-MEDIA-02"]}, "pause": False, "submit_analysis": True, "block_until_analysis_complete": False},
             {"checkpoint_id": "ASC-CP-TRACK", "title": "机动岸防单元跟踪输入就绪", "min_elapsed_sec": 2190, "conditions": {"stable_track_count_at_least": 3, "media_ids_released": ["ASC-MEDIA-04"]}, "pause": False, "submit_analysis": True, "block_until_analysis_complete": False},
-            {"checkpoint_id": "ASC-CP-PLAN", "title": "差异化火力分配就绪", "min_elapsed_sec": 2730, "conditions": {"stable_track_count_at_least": 3, "media_ids_released": ["ASC-MEDIA-04"]}, "pause": False, "submit_analysis": True, "block_until_analysis_complete": False},
+            {"checkpoint_id": "ASC-CP-PLAN", "title": "差异化火力分配就绪", "min_elapsed_sec": 2730, "conditions": {"stable_track_count_at_least": 3, "media_ids_released": ["ASC-MEDIA-04"]}, "pause": False, "submit_analysis": True, "block_until_analysis_complete": True},
             {"checkpoint_id": "ASC-CP-WAVE1", "title": "第一波固定目标打击等待授权", "min_elapsed_sec": 3390, "conditions": {"media_ids_released": ["ASC-MEDIA-06"]}, "pause": True, "submit_analysis": True, "block_until_analysis_complete": False, "requires_operator_action": True, "engagement_wave": 1},
             {"checkpoint_id": "ASC-CP-WAVE2", "title": "第二波机动目标补充打击决策", "min_elapsed_sec": 4560, "conditions": {"media_ids_released": ["ASC-MEDIA-08"], "damage_assessment_target_ids": ["COASTAL-AIRFIELD-01"], "weapon_hit_target_ids": ["COASTAL-AIRFIELD-01"]}, "pause": True, "submit_analysis": True, "block_until_analysis_complete": False, "requires_operator_action": True, "engagement_wave": 2},
             # Both engagement waves already ran ACT (execution control + effect
@@ -567,7 +567,7 @@ def build_air_space_sea_carrier_strike_scenario() -> dict[str, Any]:
             {"branch_id": "wave1_effect_insufficient", "name": "第一波效果不足", "description": "保持机场目标未完成状态，不用雷达车第二波记录替代机场打击结果。"},
         ],
         "default_branch": "standard",
-        "acceptance_profile": {"functional_agents": 6, "core_algorithms": 15, "engineering_models": 4, "function_points": 28, "evidence_policy": "backend_trace_only", "required_target_count": 3, "requires_explicit_fire_authorization": True, "requires_coordination_chain": True, "requires_damage_assessment": True},
+        "acceptance_profile": {"functional_agents": 6, "core_algorithms": 16, "engineering_models": 4, "function_points": 28, "evidence_policy": "backend_trace_only", "required_target_count": 3, "requires_explicit_fire_authorization": True, "requires_coordination_chain": True, "requires_damage_assessment": True},
         # 本剧本不为 UAV-ISR-01 配置 asset_follow_tasks。引擎在 weapon release 时会把
         # **所有**声明 requires_operator_authorization 的跟踪任务一并视为已授权
         # （engine.py 中那是剧本一"操作员只确认一次交战动作、随后的评估机属于同一次

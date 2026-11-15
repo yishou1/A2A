@@ -1,4 +1,4 @@
-"""Visibility boundary helpers for truth, agent, and operator payloads."""
+﻿"""Visibility boundary helpers for truth, agent, and operator payloads."""
 
 from __future__ import annotations
 
@@ -198,6 +198,10 @@ def sanitize_asset(asset: dict[str, Any]) -> dict[str, Any]:
         "behavior_label": asset.get("behavior_label", ""),
         "sensors": list(asset.get("sensors") or []),
         "weapons": list(asset.get("weapons") or []),
+        "weapon_inventory": {
+            str(name): max(0, int(count or 0))
+            for name, count in (asset.get("weapon_inventory") if isinstance(asset.get("weapon_inventory"), dict) else (asset.get("_ammo") or {})).items()  # 优先使用已投影库存，显式空库存保持为空。
+        },
         "autonomy_tier": asset.get("autonomy_tier"),
         "endurance_hr": asset.get("endurance_hr"),
         "member_count": int(asset.get("member_count", asset.get("swarm_size", 1)) or 1),

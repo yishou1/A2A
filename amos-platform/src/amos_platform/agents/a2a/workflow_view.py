@@ -1,4 +1,4 @@
-"""Normalize Commander Manager responses for the AMOS operator UI.
+﻿"""Normalize Commander Manager responses for the AMOS operator UI.
 
 Frontend code deliberately does not understand Commander checkpoints, BPEL
 work items, or the several historical artifact shapes.  This module exposes a
@@ -352,6 +352,7 @@ def build_submission_snapshot(
         ]),
         "attachments": attachment_rows,
         "stage_transfer": deepcopy(stage_transfer),
+        "weapon_strike_advisories": deepcopy(mission.get("weapon_strike_advisories") or {}),  # 冻结并展示本次算法库实际求解的方案，避免语言模型改写数值。
         # These fields describe the scenario's intended coverage.  They are
         # carried with the frozen submission so the UI can distinguish a plan
         # from evidence returned by Commander.

@@ -1,0 +1,29 @@
+{
+  "title": "MARL-DQN Coordinated Strike ONNX Output",
+  "type": "object",
+  "required": [
+    "target_q",
+    "role_q"
+  ],
+  "properties": {
+    "target_q": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "role_q": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

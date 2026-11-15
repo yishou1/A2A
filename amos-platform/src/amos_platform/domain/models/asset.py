@@ -18,6 +18,8 @@ class WeaponSpec:
     p_kill: float = 0.7
     warhead: str = "HE"
     guidance: str = "active_radar"
+    tnt_equivalent_kg: float = 100.0
+    precision_m: float = 50.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -29,6 +31,8 @@ class WeaponSpec:
             "p_kill": self.p_kill,
             "warhead": self.warhead,
             "guidance": self.guidance,
+            "tnt_equivalent_kg": self.tnt_equivalent_kg,
+            "precision_m": self.precision_m,
         }
 
 

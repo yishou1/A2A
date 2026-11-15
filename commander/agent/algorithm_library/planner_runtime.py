@@ -20,6 +20,7 @@ from agent.algorithm_library.endpoints import TIA_ALGORITHM_VERSIONS
 from agent.models.schemas import SensorBatch
 from tactical_intelligence_agent.llm.client import (
     LLMClientError,
+    LLMTimeoutError, # 模型超时不能通过再次要求模型修正 JSON 来解决。
     OpenAICompatibleClient,
     ToolLLMSettings,
 )
@@ -258,7 +259,7 @@ def _llm_plan(
                 success=False,
                 fallback_reason=f"{type(exc).__name__}: {exc}",
             )
-            if attempt >= retries or not isinstance(
+            if isinstance(exc, LLMTimeoutError) or attempt >= retries or not isinstance( # 仅对可修正的计划/格式错误重试，超时直接上报。
                 exc, (LLMClientError, AlgorithmPlannerError, AlgorithmLibraryError, ValueError, TypeError)
             ):
                 raise

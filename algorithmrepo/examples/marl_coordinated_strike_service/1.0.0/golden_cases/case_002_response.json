@@ -1,0 +1,280 @@
+{
+  "ok": true,
+  "request_id": "coord-val-002",
+  "trace_id": "trace-coord-val",
+  "algorithm_id": "marl_coordinated_strike_service",
+  "version": "1.0.0",
+  "outputs": {
+    "algorithm": "MARL-DQN-Coordinated-Strike",
+    "protocol": "call_and_response",
+    "plan": {
+      "target_id": "T-HI",
+      "sync_time": 18.0,
+      "primary": {
+        "asset_id": "A-4",
+        "strike_time": 18.0,
+        "fire_at": 18.0,
+        "delay": 0.0,
+        "decision": "lead",
+        "role": "primary"
+      },
+      "supports": [
+        {
+          "asset_id": "A-1",
+          "strike_time": 7.0,
+          "fire_at": 18.0,
+          "delay": 11.0,
+          "decision": "join_delayed",
+          "role": "support"
+        },
+        {
+          "asset_id": "A-2",
+          "strike_time": 10.0,
+          "fire_at": 18.0,
+          "delay": 8.0,
+          "decision": "join_delayed",
+          "role": "support"
+        },
+        {
+          "asset_id": "A-3",
+          "strike_time": 14.0,
+          "fire_at": 18.0,
+          "delay": 4.0,
+          "decision": "join_delayed",
+          "role": "support"
+        }
+      ],
+      "aborted": []
+    },
+    "call": {
+      "msg_type": "COORD_CALL",
+      "from": "A-4",
+      "to": [
+        "A-1",
+        "A-2",
+        "A-3",
+        "A-X"
+      ],
+      "target_id": "T-HI",
+      "sync_time": 18.0,
+      "primary_tn": 18.0,
+      "target_threat": 0.92
+    },
+    "responses": [
+      {
+        "asset_id": "A-1",
+        "response": "accept",
+        "strike_time": 7.0,
+        "local_tn": 7.0,
+        "ref_sync_time": 18.0,
+        "reason": "愿意协同，进入时差规则"
+      },
+      {
+        "asset_id": "A-2",
+        "response": "accept",
+        "strike_time": 10.0,
+        "local_tn": 10.0,
+        "ref_sync_time": 18.0,
+        "reason": "愿意协同，进入时差规则"
+      },
+      {
+        "asset_id": "A-3",
+        "response": "accept",
+        "strike_time": 14.0,
+        "local_tn": 14.0,
+        "ref_sync_time": 18.0,
+        "reason": "愿意协同，进入时差规则"
+      },
+      {
+        "asset_id": "A-X",
+        "response": "decline",
+        "strike_time": 9.0,
+        "local_tn": 9.0,
+        "ref_sync_time": 18.0,
+        "reason": "不可用/无弹，不适合打击"
+      }
+    ],
+    "marl_intents": [
+      {
+        "asset_id": "A-1",
+        "target_action": 1,
+        "role_action": 2,
+        "role_name": "support",
+        "role_probs": [
+          0.2349,
+          0.5187,
+          0.2464
+        ],
+        "target_probs": [
+          0.0734,
+          0.5668,
+          0.0753,
+          0.0589,
+          0.066,
+          0.0867,
+          0.0731
+        ],
+        "value": 1.5894,
+        "strike_time": 7.0,
+        "available": true,
+        "remaining_ammo": 1.0
+      },
+      {
+        "asset_id": "A-2",
+        "target_action": 1,
+        "role_action": 2,
+        "role_name": "support",
+        "role_probs": [
+          0.247,
+          0.5219,
+          0.2311
+        ],
+        "target_probs": [
+          0.0769,
+          0.5559,
+          0.0765,
+          0.0601,
+          0.068,
+          0.0871,
+          0.0755
+        ],
+        "value": 1.5526,
+        "strike_time": 10.0,
+        "available": true,
+        "remaining_ammo": 1.0
+      },
+      {
+        "asset_id": "A-3",
+        "target_action": 1,
+        "role_action": 2,
+        "role_name": "support",
+        "role_probs": [
+          0.2607,
+          0.5449,
+          0.1944
+        ],
+        "target_probs": [
+          0.0757,
+          0.5675,
+          0.0748,
+          0.0609,
+          0.0657,
+          0.084,
+          0.0713
+        ],
+        "value": 1.7165,
+        "strike_time": 14.0,
+        "available": true,
+        "remaining_ammo": 1.0
+      },
+      {
+        "asset_id": "A-4",
+        "target_action": 1,
+        "role_action": 1,
+        "role_name": "primary",
+        "role_probs": [
+          0.3146,
+          0.589,
+          0.0964
+        ],
+        "target_probs": [
+          0.0839,
+          0.5578,
+          0.0777,
+          0.0611,
+          0.0737,
+          0.0769,
+          0.0689
+        ],
+        "value": 1.9724,
+        "strike_time": 18.0,
+        "available": true,
+        "remaining_ammo": 1.0
+      },
+      {
+        "asset_id": "A-X",
+        "target_action": 0,
+        "role_action": 0,
+        "role_name": "idle",
+        "role_probs": [
+          0.3545,
+          0.3255,
+          0.32
+        ],
+        "target_probs": [
+          0.1303,
+          0.2463,
+          0.1475,
+          0.1451,
+          0.0886,
+          0.1383,
+          0.104
+        ],
+        "value": 1.5472,
+        "strike_time": 9.0,
+        "available": false,
+        "remaining_ammo": 0.0
+      }
+    ],
+    "primary_arbitration": {
+      "winner": "A-4",
+      "ideal_tn": 15.0,
+      "median_tn": 14.0,
+      "scores": [
+        {
+          "asset_id": "A-4",
+          "total": 0.9044,
+          "coverage": 1.0,
+          "threat": 1.0,
+          "timing": 0.7273,
+          "pi_primary": 0.589,
+          "selected": true
+        },
+        {
+          "asset_id": "A-3",
+          "total": 0.8196,
+          "coverage": 0.6667,
+          "threat": 1.0,
+          "timing": 0.9091,
+          "pi_primary": 0.5449,
+          "selected": false
+        },
+        {
+          "asset_id": "A-2",
+          "total": 0.6279,
+          "coverage": 0.3333,
+          "threat": 1.0,
+          "timing": 0.5455,
+          "pi_primary": 0.5219,
+          "selected": false
+        },
+        {
+          "asset_id": "A-1",
+          "total": 0.4564,
+          "coverage": 0.0,
+          "threat": 1.0,
+          "timing": 0.2727,
+          "pi_primary": 0.5187,
+          "selected": false
+        }
+      ]
+    },
+    "rewards": [
+      1.3936,
+      1.3936,
+      1.3936,
+      2.0196,
+      1.1736
+    ],
+    "info": {
+      "primary_idx": 3,
+      "joined": 3,
+      "aborted": 0
+    },
+    "done": true
+  },
+  "usage": {
+    "latency_ms": 0
+  },
+  "error": null
+}

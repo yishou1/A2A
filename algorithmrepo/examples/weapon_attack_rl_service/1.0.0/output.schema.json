@@ -1,0 +1,22 @@
+{
+ "title": "Weapon Attack RL Service Output",
+ "type": "object",
+ "required": [
+  "algorithm",
+  "policy_variant",
+  "attack_events"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "algorithm": {
+   "type": "string"
+  },
+  "policy_variant": {
+   "type": "string"
+  },
+  "attack_events": {
+   "type": "array",
+   "minItems": 1
+  }
+ }
+}

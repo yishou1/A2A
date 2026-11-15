@@ -229,6 +229,9 @@ window.Platform = (function () {
   }
 
   function directorAnalysisFailure(state) {
+    if (state && (state.director_status || state.status) === "error" && state.last_error) {
+      return state.last_error;
+    }
     var checkpoint = state && state.current_checkpoint;
     var analysisStatus = checkpoint && String(checkpoint.analysis_status || "").toLowerCase();
     if ([

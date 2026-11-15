@@ -1,0 +1,14 @@
+inputs:
+  - name: obs
+    dtype: float32
+    shape: [1, 120]
+outputs:
+  - name: target_logits
+    dtype: float32
+    shape: [1, 7]
+  - name: role_logits
+    dtype: float32
+    shape: [1, 3]
+  - name: value
+    dtype: float32
+    shape: [1, 1]

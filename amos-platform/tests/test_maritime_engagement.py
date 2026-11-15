@@ -8,6 +8,37 @@ from amos_platform.simulation.engine import SimEngine
 SCENARIO_ID = "maritime-convoy-air-defense"
 
 
+def test_maritime_sensor_evidence_reaches_backend_confirmation_before_authorization():
+    from amos_platform.agents.a2a.commander_projection import apply_commander_assessments
+
+    scenario = get_scenario(SCENARIO_ID)
+    engine = SimEngine(seed=scenario["default_seed"])
+    engine.load_scenario(scenario)
+    for _ in range(70):
+        engine._tick(30)
+    assert all(t.classification == "UNKNOWN" for t in engine.sensor_fusion.tracks.values())
+    for _ in range(27):
+        engine._tick(30)
+    tracks = {engine._truth_target_for_track(t): t for t in engine.sensor_fusion.tracks.values()}
+    hostile = tracks["CONTACT-HOSTILE-01"]
+    fishing = tracks["CONTACT-FISHING-01"]
+    assert hostile.classification == "FAST_ATTACK_CRAFT"
+    assert fishing.classification == "FISHING_VESSEL"
+    assert hostile.agent_assessment["status"] == "pending"
+    assert not engine.engagement_eligibility(hostile.id, asset_id="ESCORT-01", weapon_name="舰载反舰导弹")["eligible"]
+    backend_tracks = [
+        {"track_id": t.id, "object_type": "ship", "metadata": {"source_class": t.classification.lower()}}
+        for t in tracks.values()
+    ]
+    result = apply_commander_assessments(engine, {
+        "workflow_id": "wf-confirm-evidence", "status": "completed",
+        "result": {"outputs": {"tracking_result": {"tracks": backend_tracks}}},
+    })
+    assert result["applied_count"] == 2
+    assert engine.engagement_eligibility(hostile.id, asset_id="ESCORT-01", weapon_name="舰载反舰导弹")["eligible"]
+    assert not engine.engagement_eligibility(fishing.id, asset_id="ESCORT-01", weapon_name="舰载反舰导弹")["eligible"]
+
+
 def _identified_tracks() -> tuple[SimEngine, object, object]:
     scenario = get_scenario(SCENARIO_ID)
     assert scenario is not None

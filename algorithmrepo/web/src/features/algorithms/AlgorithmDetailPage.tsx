@@ -1,4 +1,5 @@
 import { ArrowLeftOutlined } from '@ant-design/icons'
+import { useState } from 'react'
 import { Alert, Button, Card, Descriptions, Space, Tabs, Tag, Typography } from 'antd'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { BackendType } from '../../api/contracts'
@@ -8,12 +9,15 @@ import { QueryState } from '../../components/QueryState'
 import { backendLabel, displayValue } from '../../lib/presentation'
 import { LifecycleActions } from './LifecycleActions'
 import { DeploymentPanel } from '../deployments/DeploymentPanel'
+import { algorithmPath, downloadArtifact } from '../../api/client'
 
 function JsonPanel({ value }: { value: unknown }) {
   return <pre className="json-panel">{JSON.stringify(value, null, 2)}</pre>
 }
 
 export function AlgorithmDetailPage() {
+  const [downloadError, setDownloadError] = useState('')
+  const [downloading, setDownloading] = useState('')
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const params = useParams()
@@ -28,6 +32,18 @@ export function AlgorithmDetailPage() {
   const outputSchema = useAlgorithmSchema(key, 'output')
   const item = detail.data?.agent_view
   const entry = detail.data?.entry
+  async function download(kind: 'model' | 'sdk') {
+    setDownloadError('')
+    setDownloading(kind)
+    try {
+      await downloadArtifact(
+        kind === 'model' ? `${algorithmPath(key)}/download` : '/sdk/local/windows-x64.zip',
+        kind === 'model' ? `${key.algorithmId}-${key.version}-onnx.zip` : 'algolib-local-windows-x64.zip',
+      )
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : String(error))
+    } finally { setDownloading('') }
+  }
 
   return (
     <section>
@@ -53,6 +69,14 @@ export function AlgorithmDetailPage() {
                 </Typography.Text>
               </div>
               <Space wrap>
+                {item.backend_type === 'onnx' && (
+                  <>
+                    <Button loading={downloading === 'model'} disabled={Boolean(downloading) || ['draft', 'deleted'].includes(entry.status)}
+                      onClick={() => void download('model')}>下载 ONNX 模型包</Button>
+                    <Button loading={downloading === 'sdk'} disabled={Boolean(downloading)}
+                      onClick={() => void download('sdk')}>下载 C++ 本地 SDK</Button>
+                  </>
+                )}
                 {entry.status === 'active' && (
                   <Button
                     type="primary"
@@ -67,6 +91,11 @@ export function AlgorithmDetailPage() {
                 />
               </Space>
             </div>
+            {downloadError && <Alert className="page-alert" type="error" showIcon message={downloadError} />}
+            {item.backend_type === 'onnx' && (
+              <Alert className="page-alert" type="info" showIcon
+                message="本地运行：先集成一次 C++ SDK，再下载模型包；加载本地模型后即可脱离算法库运行。" />
+            )}
             {entry.status === 'active' && !entry.deployments.some((value) => value.deploy_status === 'ready') && (
               <Alert
                 className="page-alert"

@@ -1,0 +1,39 @@
+{
+  "title": "MARL-A3C Coordinated Strike ONNX Output",
+  "type": "object",
+  "required": [
+    "target_logits",
+    "role_logits",
+    "value"
+  ],
+  "properties": {
+    "target_logits": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "role_logits": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "value": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

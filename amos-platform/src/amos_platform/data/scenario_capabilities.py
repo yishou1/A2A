@@ -125,7 +125,16 @@ MODEL_CATALOG: tuple[dict[str, Any], ...] = tuple(
         )
         for item in catalog
     ]
-)
+) + ({
+    "requirement_id": "M21",
+    "algorithm_id": "weapon_strike_ga_service",
+    "category": "mission planning",
+    "name": "武器攻击方案遗传算法",
+    "assigned_agents": ["A4"],
+    "tier": "core",
+    "function_points": ["KC-16", "KC-17"],
+    "activity_ids": ["plan_and_decide"],
+},)
 
 
 FUNCTION_POINT_CATALOG: tuple[dict[str, Any], ...] = CANONICAL_FUNCTION_POINT_CATALOG
@@ -142,11 +151,12 @@ def functional_agents() -> list[dict[str, Any]]:
 def planned_algorithms(*algorithm_ids: str) -> list[dict[str, Any]]:
     """Return selected core and engineering models without execution claims."""
     selected = set(algorithm_ids)
-    return [
+    rows = [
         {**deepcopy(item), "planned": True, "model_id": None, "version": None}
         for item in MODEL_CATALOG
         if item["algorithm_id"] in selected
     ]
+    return rows
 
 
 def planned_function_points(*function_ids: str) -> list[dict[str, Any]]:

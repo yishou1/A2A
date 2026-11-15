@@ -1,0 +1,65 @@
+{
+ "request_id": "wa-ga-demo-003",
+ "trace_id": "trace-wa-ga-demo",
+ "algorithm_id": "weapon_strike_ga_service",
+ "version": "1.0.0",
+ "backend_type": "python_http_service",
+ "inputs": {
+  "target_id": "T-03",
+  "weapons": [
+   {
+    "weapon_id": 101,
+    "weapon_model": "A型",
+    "hit_probability": 0.62,
+    "tnt_kg": 180,
+    "precision_m": 8,
+    "min_range_m": 300,
+    "max_range_m": 15000,
+    "available_count": 1
+   },
+   {
+    "weapon_id": 102,
+    "weapon_model": "B型",
+    "hit_probability": 0.75,
+    "tnt_kg": 90,
+    "precision_m": 3,
+    "min_range_m": 200,
+    "max_range_m": 10000,
+    "available_count": 2
+   },
+   {
+    "weapon_id": 103,
+    "weapon_model": "C型",
+    "hit_probability": 0.55,
+    "tnt_kg": 420,
+    "precision_m": 15,
+    "min_range_m": 1000,
+    "max_range_m": 40000,
+    "available_count": 1
+   },
+   {
+    "weapon_id": 104,
+    "weapon_model": "D型",
+    "hit_probability": 0.48,
+    "tnt_kg": 650,
+    "precision_m": 25,
+    "min_range_m": 2000,
+    "max_range_m": 60000,
+    "available_count": 2
+   },
+   {
+    "weapon_id": 105,
+    "weapon_model": "E型",
+    "hit_probability": 0.82,
+    "tnt_kg": 60,
+    "precision_m": 2,
+    "min_range_m": 100,
+    "max_range_m": 8000,
+    "available_count": 1
+   }
+  ]
+ },
+ "params": {
+  "seed": 4203
+ }
+}

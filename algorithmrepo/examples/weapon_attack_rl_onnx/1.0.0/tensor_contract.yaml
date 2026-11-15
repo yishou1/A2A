@@ -1,0 +1,8 @@
+inputs:
+  - name: obs
+    dtype: float32
+    shape: [1, 10]
+outputs:
+  - name: logits
+    dtype: float32
+    shape: [1, 24]

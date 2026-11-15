@@ -1,0 +1,45 @@
+{
+ "request_id": "wa-svc-demo-002",
+ "trace_id": "trace-wa-svc-demo",
+ "algorithm_id": "weapon_attack_rl_service",
+ "version": "1.0.0",
+ "backend_type": "python_http_service",
+ "inputs": {
+  "assignments": [
+   {
+    "platform_id": "P1",
+    "target_id": "T1"
+   }
+  ],
+  "targets": [
+   {
+    "target_id": "T1",
+    "speed_mps": 492.8247456028273,
+    "lon": 116.92173465753058,
+    "lat": 39.97693981720006,
+    "alt": 855.5670206159988
+   }
+  ],
+  "platforms": [
+   {
+    "platform_id": "P1",
+    "lon": 116.32214730871803,
+    "lat": 39.963352270570475,
+    "alt": 2248.274162839682,
+    "speed_mps": 122.21440325412564,
+    "heading_deg": 246.66410428660527,
+    "weapons": [
+     {
+      "weapon_model": "海燕",
+      "inventory": 4
+     },
+     {
+      "weapon_model": "雷石",
+      "inventory": 4
+     }
+    ]
+   }
+  ]
+ },
+ "params": {}
+}

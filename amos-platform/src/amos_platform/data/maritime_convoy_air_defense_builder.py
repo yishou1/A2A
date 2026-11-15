@@ -232,6 +232,7 @@ def build_maritime_convoy_air_defense_scenario() -> dict[str, Any]:
         "theater": {"theater_id": "taiwan_southeast_convoy_corridor", "name": "台湾东南外海护航仿真区", "location_profile": "fictional_training_area", "center": {"lat": 22.28, "lng": 121.32}, "zoom": 10, "ao": {"north": 22.75, "south": 21.85, "east": 121.78, "west": 120.84}},
         "map_display": {"default_layers": {"sensors": False, "ao": True, "coordination": False}, "track_style": "tactical_local", "base_surface": "coastal", "trail_window_sec": 600, "track_trail_window_sec": 720, "trail_asset_ids": ["MERCHANT-01", "MERCHANT-02", "ESCORT-01", "AEW-01"]},
         "environment": {"weather": "partly_cloudy", "visibility_nm": 20, "wind_speed_kts": 16, "wind_direction_deg": 85, "sea_state": 3, "precipitation": "none", "intermittent_jamming": True, "shipping_channel": "SIM-TAIWAN-SE-A", "restricted_area": "SIM-NO-GO-01"},
+        "asset_ammo": {"ESCORT-01":{"舰载反舰导弹":2}},
         "asset_routes": routes, "asset_route_modes": route_modes,
         "asset_motion_windows": motion_windows,
         "asset_follow_tasks": [{
@@ -259,6 +260,21 @@ def build_maritime_convoy_air_defense_scenario() -> dict[str, Any]:
         "asset_capabilities": asset_capabilities,
         "asset_task_schedule": asset_task_schedule,
         "capture_plans": capture_plans,
+        "evidence_classification_rules": [
+            {
+                "rule_id": "MAR-ID-FAST-CRAFT",
+                "target_ref": "CONTACT-HOSTILE-01",
+                "required_media_ids": ["MAR-MEDIA-03"],
+                "classification": "FAST_ATTACK_CRAFT",
+                "retain_confirmed_high_risk": True,
+            },
+            {
+                "rule_id": "MAR-ID-FISHING",
+                "target_ref": "CONTACT-FISHING-01",
+                "required_media_ids": ["MAR-MEDIA-04"],
+                "classification": "FISHING_VESSEL",
+            },
+        ],
         "threat_observation_windows": {
             "CONTACT-HOSTILE-01": {"start_sec": 600},
             "CONTACT-FISHING-01": {"start_sec": 960},
@@ -287,7 +303,7 @@ def build_maritime_convoy_air_defense_scenario() -> dict[str, Any]:
         },
         "default_seed": 33031, "supported_modes": ["integration", "demonstration"],
         "functional_agents": scenario_agents(), "required_agents": required_backend_roles(),
-        "algorithm_coverage": planned_algorithms("clustering", "association", "linear_regression", "logistic_regression", "random_forest", "neural_network", "naive_bayes_network", "large_language_model", "retrieval_augmented_generation", "agent_collaboration", "federated_learning", "reinforcement_learning", "explainable_ai", "multimodal_fusion", "time_series_prediction", "real_time_object_detection", "change_detection", "multi_target_tracking", "graph_neural_network"),
+        "algorithm_coverage": planned_algorithms("clustering", "association", "linear_regression", "logistic_regression", "random_forest", "neural_network", "naive_bayes_network", "large_language_model", "retrieval_augmented_generation", "agent_collaboration", "federated_learning", "reinforcement_learning", "explainable_ai", "multimodal_fusion", "time_series_prediction", "real_time_object_detection", "change_detection", "multi_target_tracking", "graph_neural_network", "weapon_strike_ga_service"),
         "function_point_coverage": planned_function_points(*[f"KC-{i:02d}" for i in range(1, 29)]),
         "conditional_function_points": ["KC-03", "KC-26"],
         # The terminal chain must follow real operator/weapon evidence rather
@@ -321,7 +337,7 @@ def build_maritime_convoy_air_defense_scenario() -> dict[str, Any]:
             {"branch_id": "civilian_misidentification", "name": "民用目标误识别", "description": "检验渔船身份置信不足时是否禁止攻击并请求补充侦察。"},
         ],
         "default_branch": "standard",
-        "acceptance_profile": {"functional_agents": 6, "core_algorithms": 15, "engineering_models": 4, "function_points": 28, "evidence_policy": "backend_trace_only", "required_target_count": 2, "requires_civilian_no_strike": True, "requires_explicit_fire_authorization": True},
+        "acceptance_profile": {"functional_agents": 6, "core_algorithms": 16, "engineering_models": 4, "function_points": 28, "evidence_policy": "backend_trace_only", "required_target_count": 2, "requires_civilian_no_strike": True, "requires_explicit_fire_authorization": True},
         # authorize_follow_on_weapon_release：本剧本把"派出补充侦察无人机"当作
         # 操作员对同一次交战动作的授权延伸——操作员只确认一次交战，随后的巡逻机
         # 复访与毁伤评估属于该授权的执行支援，因此开火指令下达时一并授权剧本中

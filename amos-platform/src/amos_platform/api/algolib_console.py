@@ -24,7 +24,10 @@ FORWARDED_REQUEST_HEADERS = (
 )
 FORWARDED_RESPONSE_HEADERS = (
     "Cache-Control",
+    "Content-Disposition",
     "Content-Type",
+    "X-Package-SHA256",
+    "X-Package-Format",
     "X-Request-ID",
     "X-Trace-ID",
 )

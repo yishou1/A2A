@@ -474,6 +474,7 @@ def build_coastal_joint_recon_strike_scenario() -> dict[str, Any]:
             "note": "卫星离场不删除已下传产品；超过有效期后由无侦-10当前观测接续。",
         },
         "environment": {"weather": "partly_cloudy", "visibility_nm": 24, "wind_speed_kts": 12, "wind_direction_deg": 70, "sea_state": 2, "precipitation": "none", "intermittent_jamming": True, "terrain_profile": "coastal_hills", "civilian_exclusion_zone": "SIM-PROTECTED-COAST-01"},
+        "asset_ammo": {"SEA-C2-01":{"舰载对陆巡航导弹":2},"J16-01":{"空地防区外弹药":2},"ATTACK-UAV-01":{"无人机协同攻击弹药":1},"ATTACK-UAV-02":{"无人机协同攻击弹药":1}},
         "asset_routes": routes,
         "asset_route_modes": route_modes,
         "asset_behavior_phases": behavior_phases,
@@ -543,7 +544,7 @@ def build_coastal_joint_recon_strike_scenario() -> dict[str, Any]:
         "supported_modes": ["integration", "demonstration"],
         "functional_agents": scenario_agents(),
         "required_agents": required_backend_roles(),
-        "algorithm_coverage": planned_algorithms("clustering", "association", "linear_regression", "logistic_regression", "random_forest", "neural_network", "naive_bayes_network", "large_language_model", "retrieval_augmented_generation", "agent_collaboration", "federated_learning", "reinforcement_learning", "explainable_ai", "multimodal_fusion", "time_series_prediction", "real_time_object_detection", "change_detection", "multi_target_tracking", "graph_neural_network"),
+        "algorithm_coverage": planned_algorithms("clustering", "association", "linear_regression", "logistic_regression", "random_forest", "neural_network", "naive_bayes_network", "large_language_model", "retrieval_augmented_generation", "agent_collaboration", "federated_learning", "reinforcement_learning", "explainable_ai", "multimodal_fusion", "time_series_prediction", "real_time_object_detection", "change_detection", "multi_target_tracking", "graph_neural_network", "weapon_strike_ga_service"),
         "function_point_coverage": planned_function_points(*[f"KC-{index:02d}" for index in range(1, 29)]),
         "conditional_function_points": ["KC-03", "KC-26"],
         "function_runtime_triggers": {
@@ -580,7 +581,7 @@ def build_coastal_joint_recon_strike_scenario() -> dict[str, Any]:
             {"branch_id": "compliance_rejected", "name": "合规审查拒绝", "description": "保护区约束不满足时禁止攻击并返回补充规划。"},
         ],
         "default_branch": "standard",
-        "acceptance_profile": {"functional_agents": 6, "core_algorithms": 15, "engineering_models": 4, "function_points": 28, "evidence_policy": "backend_trace_only", "required_target_count": 1, "requires_explicit_fire_authorization": True, "requires_coordination_chain": True, "requires_damage_assessment": True},
+        "acceptance_profile": {"functional_agents": 6, "core_algorithms": 16, "engineering_models": 4, "function_points": 28, "evidence_policy": "backend_trace_only", "required_target_count": 1, "requires_explicit_fire_authorization": True, "requires_coordination_chain": True, "requires_damage_assessment": True},
         "engagement_policy": {
             "decision_authority": "operator",
             "requires_backend_identification": True,

@@ -55,6 +55,7 @@ candidate_plans is optional input and is normally empty because the algorithm ge
 RAG is out of scope for this step.
 Your job is to understand tasks, resources, risks, constraints, and planning objectives.
 Prepare inputs for candidate-plan generation, scoring, recommendation, and handoff notes.
+When planning_objectives contains weapon_strike_ga_service advisories, use the provided selected weapons, count, attack mode, hit probability, release time, and score as an optimization input. Treat it as a recommendation only and preserve protected-target constraints, compliance review, and explicit operator authorization.
 Set algorithm_calls[0].inputs to the complete AgentRequest JSON exactly as provided.
 Do not omit, rename, summarize, or reshape any AgentRequest field.
 In particular, preserve risk_assessments, scheduled_tasks, resources, target_histories,
@@ -81,7 +82,9 @@ The JSON shape must be:
 def parse_user_prompt(query: str) -> str:
     return (
         "Agent task: Convert user text into an AgentRequest for candidate plan "
-        "generation. Use scheduled_tasks, resources, risk_assessments, and constraints."
+        "generation. Use scheduled_tasks, resources, risk_assessments, constraints, "
+        "and any supplied weapon_strike_ga_service advisory as a recommendation, "
+        "not as evidence of execution."
         f"\n\nUser text:\n{query}"
     )
 

@@ -1,0 +1,109 @@
+{
+  "ok": true,
+  "request_id": "coord-edge-003",
+  "trace_id": "trace-coord-edge",
+  "algorithm_id": "marl_coordinated_strike_service",
+  "version": "1.0.0",
+  "outputs": {
+    "algorithm": "MARL-A3C-Coordinated-Strike",
+    "protocol": "call_and_response",
+    "plan": null,
+    "call": null,
+    "responses": [],
+    "marl_intents": [
+      {
+        "asset_id": "A-1",
+        "target_action": 0,
+        "role_action": 0,
+        "role_name": "idle",
+        "role_probs": [
+          0.0177,
+          0.7956,
+          0.1866
+        ],
+        "target_probs": [
+          0.0173,
+          0.9037,
+          0.0199,
+          0.0316,
+          0.0151,
+          0.0089,
+          0.0034
+        ],
+        "value": 1.577,
+        "strike_time": 8.0,
+        "available": false,
+        "remaining_ammo": 0.0
+      },
+      {
+        "asset_id": "A-2",
+        "target_action": 0,
+        "role_action": 0,
+        "role_name": "idle",
+        "role_probs": [
+          0.0187,
+          0.7979,
+          0.1834
+        ],
+        "target_probs": [
+          0.0192,
+          0.8957,
+          0.0219,
+          0.0337,
+          0.0161,
+          0.0098,
+          0.0036
+        ],
+        "value": 1.5431,
+        "strike_time": 9.0,
+        "available": false,
+        "remaining_ammo": 0.0
+      },
+      {
+        "asset_id": "A-3",
+        "target_action": 0,
+        "role_action": 0,
+        "role_name": "idle",
+        "role_probs": [
+          0.0176,
+          0.8252,
+          0.1573
+        ],
+        "target_probs": [
+          0.0199,
+          0.8926,
+          0.0226,
+          0.035,
+          0.0161,
+          0.01,
+          0.0038
+        ],
+        "value": 1.5748,
+        "strike_time": 10.0,
+        "available": false,
+        "remaining_ammo": 0.0
+      }
+    ],
+    "primary_arbitration": {
+      "winner": null,
+      "ideal_tn": null,
+      "median_tn": null,
+      "scores": []
+    },
+    "rewards": [
+      0.49999999999999994,
+      0.49999999999999994,
+      0.49999999999999994
+    ],
+    "info": {
+      "primary_idx": null,
+      "joined": 0,
+      "aborted": 0
+    },
+    "done": true
+  },
+  "usage": {
+    "latency_ms": 0
+  },
+  "error": null
+}

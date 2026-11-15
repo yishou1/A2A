@@ -5,55 +5,17 @@ from __future__ import annotations
 import json
 from typing import Any
 
-ALGOLIB_SYSTEM_PROMPT = """You are the tactical_intelligence_agent algorithm planner.
-Return valid JSON only.
-Choose an ordered subset of active algorithms from the provided catalog.
-The first three algorithm_calls MUST be these required algorithms in this exact order when active:
-- battlefield_rtdetr_detector
-- edl_evidential_verifier
-- motr_neural_kalman_tracker
-You MAY skip optional algorithms when context justifies it, for example:
-- siamese_mask2former_damage when has_reference_frame is false
-- synapse_rag_retriever when has_knowledge_base is false
-- marl_dynamic_router / multimodal steps when budget is tight
-Do NOT select marl_ppo_task_scheduler (scheduling is a separate agent).
-Do NOT invent detections, tracks, boxes, URIs, or algorithm outputs.
-Do NOT invent algorithm_id values outside the catalog.
-Preserve pipeline order: perception algorithms before cognition before communication.
-Set algorithm_calls[].params only for knobs (e.g. confidence_threshold); leave inputs empty.
-The JSON shape must be:
-{
-  "intent": "short intent",
-  "algorithm_calls": [
-    {
-      "algorithm_id": "battlefield_rtdetr_detector",
-      "version": "1.0.0",
-      "backend_type": "python_http_service",
-      "inputs": {},
-      "params": {},
-      "reason": "why this algorithm fits"
-    },
-    {
-      "algorithm_id": "edl_evidential_verifier",
-      "version": "1.0.0",
-      "backend_type": "python_http_service",
-      "inputs": {},
-      "params": {},
-      "reason": "why this algorithm fits"
-    },
-    {
-      "algorithm_id": "motr_neural_kalman_tracker",
-      "version": "1.0.0",
-      "backend_type": "python_http_service",
-      "inputs": {},
-      "params": {},
-      "reason": "why this algorithm fits"
-    }
-  ],
-  "missing_fields": [],
-  "explanation": "short Chinese explanation"
-}
-"""
+ALGOLIB_SYSTEM_PROMPT = """You are the tactical_intelligence_agent algorithm planner. Return one compact JSON object only.
+Choose active catalog algorithms; copy each algorithm_id, version and backend_type exactly.
+The first three calls MUST be battlefield_rtdetr_detector, edl_evidential_verifier,
+motr_neural_kalman_tracker, in that order. Preserve perception -> cognition -> communication order.
+Add optional calls only when justified by the supplied context. Skip damage without a reference
+frame and RAG without a knowledge base. Scheduling belongs to another agent: never choose
+marl_ppo_task_scheduler. Do not invent detections, tracks, boxes, URIs or outputs.
+Return keys intent, algorithm_calls, missing_fields, explanation. Each algorithm_calls item
+must contain algorithm_id, version, backend_type; omit empty inputs, params and reason.
+Nonempty params may contain only algorithm tuning knobs. Keep intent and explanation short.
+""" # 缩短重复示例和空字段要求，保留白名单、必选顺序及真实算法调用约束。
 
 
 def algolib_user_prompt(
@@ -65,9 +27,9 @@ def algolib_user_prompt(
     return (
         "Agent name: tactical_intelligence_agent\n\n"
         "Active algorithms:\n"
-        f"{json.dumps(algorithms, ensure_ascii=False, indent=2)}\n\n"
+        f"{json.dumps(algorithms, ensure_ascii=False, separators=(',', ':'))}\n\n" # 只压缩排版空白，完整保留算法目录内容。
         "Batch context summary (no raw images):\n"
-        f"{json.dumps(batch_summary, ensure_ascii=False, indent=2)}\n\n"
+        f"{json.dumps(batch_summary, ensure_ascii=False, separators=(',', ':'))}\n\n" # 完整保留场景摘要，减少 CPU 模型需要处理的字符。
         f"Frame modalities: {modalities}\n"
         "The three required algorithms listed in the system prompt must all appear before optional ones.\n"
     )

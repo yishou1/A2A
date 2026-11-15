@@ -1,0 +1,88 @@
+{
+  "request_id": "coord-val-002",
+  "trace_id": "trace-coord-val",
+  "algorithm_id": "marl_coordinated_strike_service",
+  "version": "1.0.0",
+  "backend_type": "python_http_service",
+  "inputs": {
+    "situation": {
+      "targets": [
+        {
+          "target_id": "T-HI",
+          "threat_score": 0.92,
+          "damage_score": 0.15,
+          "confidence": 0.95,
+          "lat": 30.52,
+          "lon": 114.39,
+          "class_name": "tank",
+          "needs_reattack": true
+        },
+        {
+          "target_id": "T-LO",
+          "threat_score": 0.18,
+          "damage_score": 0.8,
+          "confidence": 0.9,
+          "lat": 30.515,
+          "lon": 114.385,
+          "class_name": "vehicle",
+          "needs_reattack": false
+        }
+      ],
+      "strike_assets": [
+        {
+          "asset_id": "A-1",
+          "asset_type": "missile",
+          "strike_time": 7.0,
+          "available": true,
+          "remaining_ammo": 1.0,
+          "lat": 30.57037,
+          "lon": 114.41128
+        },
+        {
+          "asset_id": "A-2",
+          "asset_type": "missile",
+          "strike_time": 10.0,
+          "available": true,
+          "remaining_ammo": 1.0,
+          "lat": 30.57415,
+          "lon": 114.45286
+        },
+        {
+          "asset_id": "A-3",
+          "asset_type": "artillery",
+          "strike_time": 14.0,
+          "available": true,
+          "remaining_ammo": 1.0,
+          "lat": 30.55667,
+          "lon": 114.50694
+        },
+        {
+          "asset_id": "A-4",
+          "asset_type": "mlrs",
+          "strike_time": 18.0,
+          "available": true,
+          "remaining_ammo": 1.0,
+          "lat": 30.52,
+          "lon": 114.55001
+        },
+        {
+          "asset_id": "A-X",
+          "asset_type": "atgm",
+          "strike_time": 9.0,
+          "available": false,
+          "remaining_ammo": 0.0,
+          "lat": 30.58892,
+          "lon": 114.39
+        }
+      ],
+      "phase": "contact",
+      "jamming_level": 0.2,
+      "base_lat": 30.512,
+      "base_lon": 114.381
+    },
+    "deterministic": true,
+    "call_and_response": true,
+    "algo": "dqn"
+  },
+  "params": {}
+}

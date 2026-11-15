@@ -1,0 +1,57 @@
+{
+ "model_source": "weapon_attack_rl/ppo_weapon_attack.zip",
+ "model_type": "ppo_discrete_policy",
+ "format": "onnx",
+ "opset": 13,
+ "obs_dim": 10,
+ "n_actions": 24,
+ "inference_pipeline": {
+  "name": "weapon_attack_rl_v1",
+  "contract_version": "1",
+  "policy_variant": "ppo",
+  "input_contract": "slim_engagement_v1",
+  "output_contract": "attack_event_v1"
+ },
+ "weapon_attack_config": {
+  "single_pk": {
+   "长矛": 0.65,
+   "海燕": 0.55,
+   "飞鲨": 0.6,
+   "雷石": 0.5
+  },
+  "single_pk_default": 0.6,
+  "ripple_interval_s": 2.0,
+  "wave_interval_s": 10.0,
+  "simul_channels": 2,
+  "command_delay_s": 2.0,
+  "assume_target_approaching": true,
+  "value_weights": {
+   "speed": 0.4,
+   "dist": 0.3,
+   "closing": 0.3
+  },
+  "speed_ref_mps": 600.0,
+  "dist_ref_m": 100000.0,
+  "urgency_ref_s": 300.0,
+  "inventory_ref": 8.0,
+  "max_weapon_models": 2,
+  "quantity_tiers": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "reward": {
+   "value_gain": 1.0,
+   "ammo_cost": 0.05,
+   "mode_bonus": 0.01
+  },
+  "doctrine": {
+   "urgency_tight_s": 120.0,
+   "urgency_relaxed_s": 300.0,
+   "tight_mode": "salvo",
+   "middle_mode": "salvo_ripple",
+   "relaxed_mode": "ripple"
+  }
+ }
+}

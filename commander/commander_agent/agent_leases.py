@@ -277,6 +277,18 @@ class AgentLeaseManager:
         with self._lock:
             return [lease.snapshot() for lease in self._leases.values()]
 
+    def has_matching_lease(self, role, *, required_skill=None, required_skills=None,
+                           exclude_keys=()) -> bool:
+        """Distinguish a shared worker occupied by another task from a missing worker."""
+        requirements = self._skill_requirements(required_skill, required_skills)
+        with self._lock:
+            return any(
+                lease.instance_key not in exclude_keys
+                and (self._instance_has_skills(lease.target, requirements)
+                     if requirements else lease.role == role)
+                for lease in self._leases.values()
+            )
+
     def close(self):
         with self._lock:
             leases = list(self._leases.values())

@@ -252,6 +252,7 @@ def _gateway_mission_input(snapshot: dict, chain: dict) -> dict[str, Any]:
     ]
 
     objective = str(chain.get("objective") or "基于当前仿真快照完成态势分析")
+    strike_planning = (stage_transfer.get("supplemental_inputs") or {}).get("weapon_strike_planning") or {}  # 只读取本次已校验仿真包携带的攻击方案，不从请求外重新拼接。
     return {
         "scenario_id": scenario_id,
         "scenario_name": scenario_id,
@@ -268,6 +269,8 @@ def _gateway_mission_input(snapshot: dict, chain: dict) -> dict[str, Any]:
         "observations": copy.deepcopy(snapshot.get("observations") or []),
         "evidence": copy.deepcopy(stage_transfer.get("evidence_items") or []),
         "stage_transfer": stage_transfer,
+        "weapon_strike_advisories": copy.deepcopy(strike_planning.get("advisories") or {}),  # 保留真实算法响应与调用编号供后续决策核对。
+        "candidate_plans": copy.deepcopy(strike_planning.get("candidate_plans") or []),  # 将实际武器选择穿过Gateway传给Commander。
         "constraints": {
             "no_real_execution": True,
             "current_time_only": True,

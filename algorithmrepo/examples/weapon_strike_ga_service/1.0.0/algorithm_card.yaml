@@ -1,0 +1,93 @@
+algorithm_id: weapon_strike_ga_service
+version: 1.0.0
+display_name: 攻击方案生成（结构化条件网络引导遗传算法）
+backend_type: python_http_service
+status: validated
+
+task_family: planning
+modalities:
+  input:
+    - structured_json
+  output:
+    - structured_json
+
+capabilities:
+  - weapon_strike_planning
+  - genetic_algorithm
+  - structured_conditional_network
+  - native_cpp14
+  - intelligent_optimization
+  - online_service
+
+agent_card:
+  summary: >
+    Approximate weapon-strike plan (weapon mix, round count, attack mode, total
+    hit probability, total time, total TNT and score) searched by a genetic
+    network-guided genetic search over available weapons with a four-term score for hit
+    probability, release time, number of rounds, and salvo concentration.
+  when_to_use:
+    - An available-weapon list needs an approximate strike plan (weapon mix and
+      count, attack mode) in one call, online.
+    - Mode timing parameters, salvo ratio, and score weights need task-level overrides.
+  when_not_to_use:
+    - Stochastic decisions are expected; the solver is deterministic for a
+      fixed seed.
+    - Joint multi-platform allocation is required; planned for a later phase.
+  input_description: >
+    Available weapon list; each type carries weapon_id, hit probability,
+    TNT equivalent (kg), precision (m), optional ranges and per-type
+    available_count. A non-empty weapon_model groups equivalent weapon records.
+  output_description: >
+    Computed plan card: weapon count, attack mode, total hit probability
+    (standard and client-product columns), total time, total TNT, selected
+    weapon ids, score and its four-term breakdown, with effective-parameter echo.
+
+machine_spec:
+  input_schema_ref: input.schema.json
+  output_schema_ref: output.schema.json
+  runtime:
+    backend_type: python_http_service
+    endpoint: http://127.0.0.1:9052/predict
+    health_endpoint: http://127.0.0.1:9052/health
+    metadata_endpoint: http://127.0.0.1:9052/metadata
+    timeout_ms: 15000
+
+constraints:
+  max_input_chars: 2000000
+  max_request_bytes: 4194304
+  batch_supported: false
+  streaming_supported: false
+
+performance:
+  time_complexity: "O(generations * population * n_types)"
+  space_complexity: O(n_types)
+  complexity_variable: weapon type count in the available list
+  performance_notes: >
+    Python HTTP adapter with the current VS2017 C++14 native solver. The score
+    uses defaults 0.50, 0.25, 0.15 and 0.10 for hit, time, round and salvo
+    concentration terms; reference scales are 1 s, 100 rounds and 100 rounds.
+    A fixed seed supports deterministic replay; updated score optimality is not re-benchmarked.
+
+resource_requirements:
+  min_cpu_cores: 1
+  recommended_cpu_cores: 1
+  min_memory_mb: 128
+  recommended_memory_mb: 256
+  min_gpu_count: 0
+  gpu_type: none
+  min_vram_mb: 0
+  recommended_vram_mb: 0
+  disk_mb: 8
+
+model_profile:
+  parameter_count: 0
+  parameter_count_text: embedded structured initializer weights and genetic search
+  flops: 0
+  flops_text: population search per call
+  flops_input_shape: []
+  model_size_mb: 1
+  precision: na
+
+safety:
+  risk_level: medium
+  requires_human_review: true

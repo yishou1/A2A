@@ -1,0 +1,74 @@
+{
+  "title": "Weapon Strike GA Input",
+  "type": "object",
+  "required": [
+    "weapons"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "target_id": {
+      "type": "string"
+    },
+    "weapons": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "weapon_id",
+          "hit_probability",
+          "tnt_kg",
+          "precision_m"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "weapon_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hit_probability": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "tnt_kg": {
+            "type": "number",
+            "minimum": 0
+          },
+          "precision_m": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "min_range_m": {
+            "type": "number",
+            "minimum": 0
+          },
+          "max_range_m": {
+            "type": "number",
+            "minimum": 0
+          },
+          "available_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "weapon_model": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "weapon_type": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4,
+            "description": "0兼容未指定；1空空；2面空；3飞航；4弹道/滑翔"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+inputs:
+  - name: obs
+    dtype: float32
+    shape: [1, 120]
+outputs:
+  - name: target_q
+    dtype: float32
+    shape: [1, 7]
+  - name: role_q
+    dtype: float32
+    shape: [1, 3]

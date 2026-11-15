@@ -105,6 +105,22 @@ export function algorithmPath(key: AlgorithmKey): string {
   return `/algorithms/${encodeURIComponent(key.algorithmId)}/${encodeURIComponent(key.version)}/${encodeURIComponent(key.backendType)}`
 }
 
+export async function downloadArtifact(path: string, filename: string): Promise<void> {
+  const response = await fetch(`${apiPrefix}${path}`)
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as Record<string, unknown>
+    throw new ApiError(typeof body.message === 'string' ? body.message : `下载失败（HTTP ${response.status}）`, response.status)
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export const api = {
   health: () => requestJson<HealthResponse>('/health'),
   algorithms: async () => normalizeAlgorithmList(await requestJson<AlgorithmListResponse>('/algorithms?active_only=false')),

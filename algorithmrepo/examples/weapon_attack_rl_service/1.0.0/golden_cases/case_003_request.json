@@ -1,0 +1,56 @@
+{
+ "request_id": "wa-svc-demo-003",
+ "trace_id": "trace-wa-svc-demo",
+ "algorithm_id": "weapon_attack_rl_service",
+ "version": "1.0.0",
+ "backend_type": "python_http_service",
+ "inputs": {
+  "assignments": [
+   {
+    "platform_id": "P1",
+    "target_id": "T1"
+   },
+   {
+    "platform_id": "P1",
+    "target_id": "T2"
+   }
+  ],
+  "targets": [
+   {
+    "target_id": "T1",
+    "speed_mps": 282.2196230283104,
+    "lon": 116.2466069064073,
+    "lat": 39.9972079236959,
+    "alt": 5034.7053303236535
+   },
+   {
+    "target_id": "T2",
+    "speed_mps": 169.33177381698624,
+    "lon": 116.4466069064073,
+    "lat": 39.847207923695905,
+    "alt": 2517.3526651618267
+   }
+  ],
+  "platforms": [
+   {
+    "platform_id": "P1",
+    "lon": 116.36807891441832,
+    "lat": 39.91149010738442,
+    "alt": 1460.6093722433573,
+    "speed_mps": 68.61716971645693,
+    "heading_deg": 315.53093159292797,
+    "weapons": [
+     {
+      "weapon_model": "长矛",
+      "inventory": 4
+     },
+     {
+      "weapon_model": "飞鲨",
+      "inventory": 4
+     }
+    ]
+   }
+  ]
+ },
+ "params": {}
+}

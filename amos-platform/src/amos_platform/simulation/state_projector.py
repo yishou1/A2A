@@ -1,4 +1,4 @@
-"""Simulation state projection helpers."""
+﻿"""Simulation state projection helpers."""
 
 from __future__ import annotations
 
@@ -157,6 +157,7 @@ def build_internal_state(engine: Any) -> dict:
             "behavior_label": asset.get("_current_behavior_label", ""),
             "sensors": asset.get("sensors", []),
             "weapons": asset.get("weapons", []),
+            "weapon_inventory": {str(name): max(0, int(count)) for name, count in (asset.get("_ammo") or {}).items()},  # 将当前剩余库存传入快照，不恢复已消耗弹药。
             "autonomy_tier": asset.get("autonomy_tier", 0),
             "endurance_hr": asset.get("endurance_hr", 0),
             "member_count": int(asset.get("member_count", 1) or 1),

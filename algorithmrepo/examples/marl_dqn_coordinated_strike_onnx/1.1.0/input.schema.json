@@ -1,0 +1,23 @@
+{
+  "title": "MARL-DQN Coordinated Strike ONNX Input",
+  "type": "object",
+  "required": [
+    "obs"
+  ],
+  "properties": {
+    "obs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 120,
+        "maxItems": 120,
+        "items": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -159,7 +159,7 @@ def register_scenario_routes(bp: Any) -> None:
             "asset_motion_windows", "threat_observation_windows", "asset_task_schedule",
             "capture_plans", "asset_capabilities", "asset_profiles",
             "agent_plan", "media_sources", "description", "operator_brief",
-            "demo_checkpoints", "fault_injections", "engagement_policy",
+            "demo_checkpoints", "fault_injections", "engagement_policy", "evidence_classification_rules",
         }
         public_scenario = {k: v for k, v in scenario.items() if k not in excluded}
         # This schedule deliberately carries only operational function IDs,

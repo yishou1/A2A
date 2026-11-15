@@ -20,6 +20,8 @@
 #include "algolib/core/error_code.h"
 #include "algolib/core/status.h"
 #include "algolib/io/json_utils.h"
+#include "algolib/io/file_utils.h"
+#include "algolib/io/sha256.h"
 #include "algolib/io/yaml_utils.h"
 #include "algolib/registry/algorithm_registry.h"
 #include "algolib/runtime/algorithm_request.h"
@@ -27,6 +29,7 @@
 #include "algolib/runtime/execution_coordinator.h"
 #include "algolib/runtime/execution_logger.h"
 #include "algolib/runtime/model_loader.h"
+#include "algolib/runtime/portable_package.h"
 #include "algolib/runtime/runtime_factory.h"
 #include "algolib/runtime/runtime_runner_cache.h"
 
@@ -36,6 +39,9 @@ namespace {
 using json = nlohmann::json;
 
 HttpServerConfig NormalizeConfig(HttpServerConfig config) {
+    if (config.local_sdk_zip_path.empty()) {
+        if (const char* path = std::getenv("ALGOLIB_LOCAL_SDK_ZIP")) config.local_sdk_zip_path = path;
+    }
     if (config.registry_path.empty()) {
         config.registry_path = std::filesystem::current_path() / ".algolib" / "registry.json";
     }
@@ -397,6 +403,22 @@ private:
     }
 
     void RegisterRoutes() {
+        server_.Get("/sdk/local/windows-x64.zip", [this](const httplib::Request&, httplib::Response& response) {
+            try {
+                if (config_.local_sdk_zip_path.empty() || !std::filesystem::is_regular_file(config_.local_sdk_zip_path)) {
+                    WriteJson(&response,404,json{{"ok",false},{"error_code","LOCAL_SDK_NOT_INSTALLED"},
+                        {"message","Windows local SDK is not installed on this server."}}); return;
+                }
+                auto bytes = FileUtils::ReadTextFile(config_.local_sdk_zip_path);
+                if (!bytes.ok()) throw std::runtime_error(bytes.status().ToString());
+                response.set_header("Cache-Control","no-store");
+                response.set_header("Content-Disposition","attachment; filename=\"algolib-local-windows-x64.zip\"");
+                response.set_header("X-Package-SHA256",ComputeSha256Hex(bytes.value()));
+                response.set_content(bytes.value(),"application/zip");
+            } catch (const std::exception& ex) {
+                WriteJson(&response,500,json{{"ok",false},{"error_code","LOCAL_SDK_READ_FAILED"},{"message",ex.what()}});
+            }
+        });
         server_.Get("/health", [this](const httplib::Request&, httplib::Response& response) {
             const json payload{
                 {"ok", true},
@@ -489,6 +511,37 @@ private:
                            {"filter", applied_filter},
                            {"algorithms", algorithms}});
         });
+
+        // Portable model delivery: the local SDK needs no /run endpoint afterward.
+        server_.Get(R"(/algorithms/([^/]+)/([^/]+)/([^/]+)/(download|package-manifest))",
+            [this](const httplib::Request& request, httplib::Response& response) {
+                try {
+                    auto key = ParseKeyFromMatches(request);
+                    if (!key.ok()) { WriteJson(&response,400,ErrorPayload(key.status())); return; }
+                    if (key.value().backend_type != BackendType::kOnnx) {
+                        WriteJson(&response,409,json{{"ok",false},{"error_code","LOCAL_EXPORT_UNSUPPORTED"},
+                            {"message","Independent model export requires an ONNX package."}}); return;
+                    }
+                    auto entry = [this,&key]() {
+                        std::lock_guard<std::mutex> lock(mutex_);
+                        auto status = ReloadRegistryLocked();
+                        if (!status.ok()) return Result<AlgorithmEntry>(status);
+                        return registry_.Get(key.value());
+                    }();
+                    if (!entry.ok()) { WriteJson(&response,HttpStatusForStatus(entry.status()),ErrorPayload(entry.status())); return; }
+                    if (request.matches[4].str() == "package-manifest") {
+                        WriteJson(&response,200,PortablePackageManifest(entry.value())); return;
+                    }
+                    auto bytes = ExportPortablePackage(entry.value());
+                    response.set_header("Cache-Control","no-store");
+                    response.set_header("Content-Disposition","attachment; filename=\"model-package.zip\"");
+                    response.set_header("X-Package-SHA256",ComputeSha256Hex(bytes));
+                    response.set_header("X-Package-Format","algolib.onnx-package.v1");
+                    response.set_content(std::move(bytes),"application/zip");
+                } catch (const std::exception& ex) {
+                    WriteJson(&response,409,json{{"ok",false},{"error_code","LOCAL_EXPORT_UNAVAILABLE"},{"message",ex.what()}});
+                }
+            });
 
         // 中文注释：GET /algorithms/{id}/{version}/{backend}/files/{relative_path}
         // 文件服务端点：向远端节点暴露 package_root 下的模型文件（流式下载）。

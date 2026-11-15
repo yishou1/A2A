@@ -408,6 +408,10 @@ window.PlatformWorkflow = (function () {
   }
 
   function renderSubmission(submission) {
+    var planCard = document.getElementById("native-attack-plans-card"); // 当前方案使用独立的可见展示卡。
+    var planPanel = document.getElementById("wf-native-attack-plans"); // 不依赖默认隐藏的输入快照详情。
+    if (planCard) planCard.hidden = true; // 切换或重置任务时清除旧方案。
+    if (planPanel) planPanel.innerHTML = ""; // 旧结果不能冒充本次方案生成成功。
     var root = document.getElementById("wf-input-snapshot");
     if (!root) return;
     if (!submission || !Object.keys(submission).length) {
@@ -478,7 +482,21 @@ window.PlatformWorkflow = (function () {
           '<span class="workflow-checksum" title="' + escapeHtml(checksum) + '">SHA256 ' + escapeHtml(checksum.slice(0, 8) || "—") + '</span>' +
         '</div>';
       }).join("") : '<div class="workflow-empty">无可提交媒体</div>') + '</div>';
+    var planHtml = nativeStrikePlansHtml(submission.weapon_strike_advisories); // 读取本次冻结的真实算法结果。
+    if (planPanel) planPanel.innerHTML = planHtml; // 在流程执行页展示选中平台、型号与发数。
+    if (planCard) planCard.hidden = !planHtml; // 仅在本次确实存在方案结果时显示。
   }
+
+
+  function nativeStrikePlansHtml(bundle) { // 展示本次方案生成节点真实返回的算法结果。
+    if (!bundle || !Array.isArray(bundle.plans) || !bundle.plans.length) return ""; // 其他阶段不显示旧方案。
+    return '<section class="workflow-stage-transfer">' + bundle.plans.map(function (plan) { // 三个剧本共享同一展示逻辑。
+      if (plan.status !== "ready") return '<div>' + escapeHtml(plan.target_id) + '：生成失败，' + escapeHtml(plan.error || "结果不可用") + '</div>'; // 不用旧成功结果掩盖当前失败。
+      var out = plan.outputs || {}; // 所有指标直接读取实际算法响应。
+      var weapons = (plan.allocated_weapons || []).map(function (row) { return row.asset_id + " / " + row.weapon_model + " × " + row.count; }).join("；"); // 展示映射回平台的真实选择。
+      return '<div class="workflow-detail-value"><b>' + escapeHtml(plan.target_id) + '</b><br>' + escapeHtml(weapons) + '<br>' + escapeHtml(out.mode_name) + ' · ' + escapeHtml(out.weapon_count) + ' 发 · 命中概率 ' + escapeHtml((Number(out.total_hit_probability) * 100).toFixed(2)) + '% · 释放时间 ' + escapeHtml(out.total_time_s) + ' 秒 · 得分 ' + escapeHtml(Number(out.score).toFixed(6)) + '</div>'; // 不让语言模型重算或改写求解数值。
+    }).join("") + '</section>'; // 生成 HTML 时全部业务文本经过转义。
+  } // 结束攻击方案结果展示。
 
   function detailJsonBlock(details, scope) {
     if (!details || typeof details !== "object") return "";

@@ -1,0 +1,65 @@
+{
+  "title": "MARL-PPO Coordinated Strike ONNX Local Pipeline Output (compact result)",
+  "type": "object",
+  "required": [
+    "algorithm",
+    "protocol",
+    "plan",
+    "call",
+    "responses",
+    "marl_intents",
+    "primary_arbitration",
+    "rewards",
+    "info",
+    "done"
+  ],
+  "properties": {
+    "algorithm": {
+      "type": "string"
+    },
+    "protocol": {
+      "type": "string",
+      "enum": [
+        "call_and_response",
+        "implicit"
+      ]
+    },
+    "plan": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "call": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "responses": {
+      "type": "array"
+    },
+    "marl_intents": {
+      "type": "array"
+    },
+    "primary_arbitration": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "rewards": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "info": {
+      "type": "object"
+    },
+    "done": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false
+}

@@ -119,6 +119,7 @@ add_library(
     src/runtime/model_loader.cpp
     src/runtime/onnx_runner.cpp
     src/runtime/onnx_session.cpp
+    src/runtime/portable_package.cpp
     src/server/http_server.cpp
     src/validation/algorithm_card_validator.cpp
     src/validation/golden_case_runner.cpp
@@ -164,6 +165,22 @@ algolib_copy_onnxruntime_dll_if_needed(algolib_cli)
 add_executable(algolib_server src/server/main.cpp)
 target_link_libraries(algolib_server PRIVATE algolib)
 algolib_copy_onnxruntime_dll_if_needed(algolib_server)
+
+# Standalone in-process SDK: real CPU inference, no registry or running server.
+if(ALGOLIB_WITH_ONNXRUNTIME)
+    set_target_properties(algolib PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    add_library(algolib_local SHARED src/local/local_sdk.cpp)
+    target_compile_definitions(algolib_local PRIVATE ALGOLIB_LOCAL_BUILD=1)
+    target_link_libraries(algolib_local PRIVATE algolib)
+    if(MINGW)
+        target_link_options(algolib_local PRIVATE -static-libgcc -static-libstdc++)
+    endif()
+    set_target_properties(algolib_local PROPERTIES PREFIX "")
+    algolib_copy_onnxruntime_dll_if_needed(algolib_local)
+    add_executable(local_model src/local/local_example.cpp)
+    target_include_directories(local_model PRIVATE include/algolib/local)
+    target_link_libraries(local_model PRIVATE algolib_local)
+endif()
 
 if(ALGOLIB_BUILD_TESTS)
     enable_testing()

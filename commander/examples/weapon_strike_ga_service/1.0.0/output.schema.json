@@ -1,0 +1,58 @@
+{
+ "title": "Weapon Strike GA Output",
+ "type": "object",
+ "required": [
+  "algorithm",
+  "policy_variant",
+  "weapon_count",
+  "mode",
+  "mode_name",
+  "total_hit_probability",
+  "total_time_s",
+  "total_tnt_kg",
+  "weapon_ids",
+  "score"
+ ],
+ "additionalProperties": true,
+ "properties": {
+  "algorithm": {
+   "type": "string"
+  },
+  "policy_variant": {
+   "type": "string"
+  },
+  "weapon_count": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "mode": {
+   "type": "integer",
+   "enum": [
+    1,
+    2,
+    3
+   ]
+  },
+  "mode_name": {
+   "type": "string"
+  },
+  "total_hit_probability": {
+   "type": "number"
+  },
+  "total_time_s": {
+   "type": "number"
+  },
+  "total_tnt_kg": {
+   "type": "number"
+  },
+  "weapon_ids": {
+   "type": "array",
+   "items": {
+    "type": "integer"
+   }
+  },
+  "score": {
+   "type": "number"
+  }
+ }
+}

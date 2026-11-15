@@ -1,0 +1,11 @@
+{
+  "algorithm_id": "intent_gaussian_naive_bayes",
+  "version": "1.0.0",
+  "backend_type": "python_http_service",
+  "inputs": {
+    "observations": [
+      {"observation_id": "cpp-observation-001", "radar_activity": 0.2, "communication_intensity": 0.3, "movement_consistency": 0.8, "weapon_signature": 0.1, "proximity_score": 0.4},
+      {"observation_id": "cpp-observation-002", "radar_activity": 0.9, "communication_intensity": 0.8, "movement_consistency": 0.2, "weapon_signature": 0.9, "proximity_score": 0.9}
+    ]
+  }
+}

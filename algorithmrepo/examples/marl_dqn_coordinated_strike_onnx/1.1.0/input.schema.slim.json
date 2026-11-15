@@ -1,0 +1,148 @@
+{
+  "title": "MARL-DQN Coordinated Strike ONNX Local Pipeline Input (slim situation)",
+  "type": "object",
+  "required": [
+    "situation"
+  ],
+  "properties": {
+    "situation": {
+      "type": "object",
+      "required": [
+        "targets",
+        "strike_assets"
+      ],
+      "properties": {
+        "phase": {
+          "type": "string",
+          "enum": [
+            "recon",
+            "contact",
+            "bda",
+            "jammed"
+          ]
+        },
+        "jamming_level": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "base_lat": {
+          "type": "number"
+        },
+        "base_lon": {
+          "type": "number"
+        },
+        "targets": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": [
+              "target_id",
+              "threat_score",
+              "lat",
+              "lon"
+            ],
+            "properties": {
+              "target_id": {
+                "type": "string"
+              },
+              "threat_score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "damage_score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "lat": {
+                "type": "number"
+              },
+              "lon": {
+                "type": "number"
+              },
+              "class_name": {
+                "type": "string"
+              },
+              "needs_reattack": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "strike_assets": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": [
+              "asset_id",
+              "strike_time"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string"
+              },
+              "asset_type": {
+                "type": "string",
+                "enum": [
+                  "missile",
+                  "artillery",
+                  "mlrs",
+                  "atgm"
+                ]
+              },
+              "strike_time": {
+                "type": "number",
+                "minimum": 0
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "remaining_ammo": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "lat": {
+                "type": "number"
+              },
+              "lon": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "deterministic": {
+      "type": "boolean",
+      "default": true
+    },
+    "call_and_response": {
+      "type": "boolean",
+      "default": true
+    },
+    "algo": {
+      "type": "string",
+      "enum": [
+        "ppo",
+        "a3c",
+        "dqn"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

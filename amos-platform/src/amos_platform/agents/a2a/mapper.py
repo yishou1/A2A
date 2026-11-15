@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 import os
 import uuid
 from typing import Any
@@ -16,6 +17,7 @@ from amos_platform.agents.a2a.mission_contract import (
     map_observations,
 )
 from amos_platform.agents.a2a.stage_transfer import build_stage_transfer_manifest
+from amos_platform.agents.a2a.weapon_strike import build_weapon_strike_advisories
 
 
 def _is_coastal_scenario_attachment(item: dict[str, Any], scenario_id: str = "") -> bool:
@@ -262,6 +264,13 @@ def build_commander_workflow_payload(
         live_snapshot,
         attachments,
     )
+    checkpoint_id = str(stage_transfer.get("checkpoint_id") or "").upper()
+    weapon_strike_advisories = None
+    if checkpoint_id in {"MAR-CP-PLAN", "CJR-CP-PLAN", "ASC-CP-PLAN"}:
+        weapon_strike_advisories = build_weapon_strike_advisories(scenario, live_snapshot)
+        failed_plans = [row for row in weapon_strike_advisories.get("plans", []) if row.get("status") != "ready"]  # 当前攻击方案失败时不得继续生成看似成功的替代结果。
+        if failed_plans:  # 明确将真实失败交给前端工作流提交错误处理。
+            raise ValueError("攻击方案生成失败：" + "；".join(str(row.get("target_id")) + "：" + str(row.get("error")) for row in failed_plans))  # 保留逐目标错误，便于现场检查。
     transfer_media_ids = {
         *[str(value) for value in stage_transfer.get("incremental_media_ids") or []],
         *[str(value) for value in stage_transfer.get("context_media_ids") or []],
@@ -355,6 +364,34 @@ def build_commander_workflow_payload(
         "function_point_coverage": deepcopy(scenario.get("function_point_coverage") or []),
         "conditional_function_points": deepcopy(scenario.get("conditional_function_points") or []),
     }
+    if weapon_strike_advisories is not None:
+        mission_input["weapon_strike_advisories"] = weapon_strike_advisories
+        mission_input["candidate_plans"] = [{  # 将算法实际选择加入后续规划输入，不能只将名称写入说明。
+            "id": "native-strike-" + row["target_id"],  # 在本次任务内使用稳定编号。
+            "name": "攻击组合方案：" + row["target_id"],  # 展示目标对应的真实组合。
+            "status": "candidate",  # 仍由原有规划、审查与授权流程处理。
+            "target_ids": [row["target_id"]],  # 保持与算法目标关联。
+            "assigned_resources": sorted({item["asset_id"] for item in row["allocated_weapons"]}),  # 仅列出实际选中的平台。
+            "actions": [item["asset_id"] + " 使用 " + item["weapon_model"] + " " + str(item["count"]) + " 发" for item in row["allocated_weapons"]],  # 数量完全来自实际求解结果。
+            "expected_effects": ["攻击模式：" + row["outputs"]["mode_name"], "组合命中概率：" + str(row["outputs"]["total_hit_probability"])],  # 不由语言模型重算数值。
+            "rationale": "攻击组合求解得分=" + str(row["outputs"]["score"]) + "；释放时间=" + str(row["outputs"]["total_time_s"]) + "秒；调用编号=" + row["request_id"],  # 原始求解分数独立于后续决策规划的百分制评分。
+        } for row in weapon_strike_advisories.get("plans", []) if row.get("status") == "ready"]  # 不把失败目标转换成候选计划。
+        mission_input["stage_transfer"].setdefault("supplemental_inputs", {})["weapon_strike_planning"] = {"advisories": deepcopy(weapon_strike_advisories), "candidate_plans": deepcopy(mission_input["candidate_plans"])}  # 经现有仿真交换包传到Gateway，避免只在前端输入中保留结果。
+        mission_input["planning_objectives"] = list(mission_input.get("planning_objectives") or [])
+        mission_input["planning_objectives"].append({
+            "objective": "在当前目标和可用武器约束下参考武器攻击遗传算法建议",
+            "algorithm_id": "weapon_strike_ga_service",
+            "advisories": deepcopy(weapon_strike_advisories),
+            "execution_boundary": "仅为方案建议；不构成发射指令，不替代交战规则审查和操作员授权。",
+        })
+        status_text = "已生成" if weapon_strike_advisories.get("status") == "ready" else "当前不可用"
+        plan_text = json.dumps(weapon_strike_advisories, ensure_ascii=False, separators=(",", ":"))
+        mission_input["analysis_guidance"] += (
+            f"\n武器攻击遗传算法建议状态：{status_text}。结果：{plan_text}。"
+            "请在攻击方案中引用其目标、武器组合、建议数量及模式；该建议不得绕过目标识别、禁射审查和操作员授权。"
+        )
+        if status_text == "已生成":
+            mission_input["objective"] += "；同时结合武器攻击遗传算法逐目标组合建议生成攻击方案"
     if attachments:
         first_meta = attachments[0].setdefault("meta", {})
         first_meta["amos_mission"] = mission_input

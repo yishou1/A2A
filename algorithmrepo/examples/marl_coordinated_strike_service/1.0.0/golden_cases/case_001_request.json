@@ -1,0 +1,115 @@
+{
+  "request_id": "coord-demo-001",
+  "trace_id": "trace-coord-demo",
+  "algorithm_id": "marl_coordinated_strike_service",
+  "version": "1.0.0",
+  "backend_type": "python_http_service",
+  "inputs": {
+    "situation": {
+      "targets": [
+        {
+          "target_id": "T-0003",
+          "threat_score": 0.91,
+          "damage_score": 0.12,
+          "confidence": 0.94,
+          "lat": 30.52,
+          "lon": 114.39,
+          "class_name": "tank",
+          "needs_reattack": true
+        },
+        {
+          "target_id": "T-0007",
+          "threat_score": 0.22,
+          "damage_score": 0.78,
+          "confidence": 0.88,
+          "lat": 30.515,
+          "lon": 114.385,
+          "class_name": "vehicle",
+          "needs_reattack": false
+        }
+      ],
+      "strike_assets": [
+        {
+          "asset_id": "A-1",
+          "asset_type": "missile",
+          "strike_time": 7.0,
+          "available": true,
+          "remaining_ammo": 1.0,
+          "lat": 30.57037,
+          "lon": 114.41128
+        },
+        {
+          "asset_id": "A-2",
+          "asset_type": "missile",
+          "strike_time": 10.0,
+          "available": true,
+          "remaining_ammo": 1.0,
+          "lat": 30.57415,
+          "lon": 114.45286
+        },
+        {
+          "asset_id": "A-3",
+          "asset_type": "artillery",
+          "strike_time": 14.0,
+          "available": true,
+          "remaining_ammo": 0.9,
+          "lat": 30.55667,
+          "lon": 114.50694
+        },
+        {
+          "asset_id": "A-4",
+          "asset_type": "mlrs",
+          "strike_time": 18.0,
+          "available": true,
+          "remaining_ammo": 1.0,
+          "lat": 30.52,
+          "lon": 114.55001
+        },
+        {
+          "asset_id": "A-5",
+          "asset_type": "atgm",
+          "strike_time": 9.0,
+          "available": false,
+          "remaining_ammo": 0.0,
+          "lat": 30.58892,
+          "lon": 114.39
+        },
+        {
+          "asset_id": "A-6",
+          "asset_type": "missile",
+          "strike_time": 8.0,
+          "available": true,
+          "remaining_ammo": 1.0,
+          "lat": 30.57757,
+          "lon": 114.36568
+        },
+        {
+          "asset_id": "A-7",
+          "asset_type": "atgm",
+          "strike_time": 9.5,
+          "available": true,
+          "remaining_ammo": 0.3,
+          "lat": 30.57573,
+          "lon": 114.33572
+        },
+        {
+          "asset_id": "A-8",
+          "asset_type": "missile",
+          "strike_time": 9.0,
+          "available": true,
+          "remaining_ammo": 1.0,
+          "lat": 30.55446,
+          "lon": 114.32072
+        }
+      ],
+      "phase": "contact",
+      "jamming_level": 0.25,
+      "base_lat": 30.512,
+      "base_lon": 114.381
+    },
+    "deterministic": true,
+    "call_and_response": true,
+    "algo": "ppo"
+  },
+  "params": {}
+}

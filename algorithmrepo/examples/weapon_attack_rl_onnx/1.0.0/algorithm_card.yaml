@@ -1,0 +1,100 @@
+algorithm_id: weapon_attack_rl_onnx
+version: 1.0.0
+display_name: Weapon Attack RL ONNX
+backend_type: onnx
+status: validated
+
+task_family: planning
+modalities:
+  input:
+    - structured_json
+  output:
+    - structured_json
+
+capabilities:
+  - weapon_attack_planning
+  - reinforcement_learning
+  - ppo
+  - onnx
+  - local_inference_pipeline
+
+agent_card:
+  summary: >
+    PPO policy core for platform weapon-attack planning (weapon model, rounds
+    and attack mode) with rule expansion into attack-event cards.
+  when_to_use:
+    - Need weapon model, rounds and attack-mode decisions for an assigned
+      platform-target pair, fully offline, via the local C++ SDK built-in
+      pipeline (weapon_attack_rl_v1).
+    - Need only policy logits over the 24-action space, feeding obs [1,10]
+      through the obs-level adapter path.
+  when_not_to_use:
+    - Stochastic (sampling) decode is required; the local pipeline is
+      deterministic-only.
+    - Joint inventory arbitration across several targets on one platform is
+      required; the v1 pipeline plans each assignment independently.
+  input_description: >
+    Local pipeline: slim engagement JSON (see input.schema.slim.json).
+    Obs-level adapter path: obs [1,10] built by the weapon_attack_rl runtime
+    (see input.schema.json).
+  output_description: >
+    Local pipeline: attack-event envelope (see output.schema.slim.json).
+    Adapter path: action logits [1,24].
+
+machine_spec:
+  input_schema_ref: input.schema.json
+  output_schema_ref: output.schema.json
+  tensor_contract_ref: tensor_contract.yaml
+  inference_pipeline: weapon_attack_rl_v1
+  pipeline_contract: "1"
+  runtime:
+    backend_type: onnx
+    model_uri: model.onnx
+    execution_provider: cpu
+  preprocess:
+    config_uri: preprocess.yaml
+  postprocess:
+    config_uri: postprocess.yaml
+
+constraints:
+  max_input_chars: 2000000
+  max_request_bytes: 33554432
+  batch_supported: false
+  streaming_supported: false
+
+performance:
+  latency_ms_p50: 2
+  latency_ms_p95: 10
+  primary_metric: onnx_native_inference
+  primary_score: 1.0
+  time_complexity: O(n)
+  space_complexity: O(n)
+  complexity_variable: single engagement observation (obs_dim=10)
+  performance_notes: >
+    Local C++ SDK pipeline runs engagement geometry, target value scoring,
+    action masking, decision decode and attack-event expansion with ONNX
+    Runtime for the policy core; CPU inference only.
+
+resource_requirements:
+  min_cpu_cores: 1
+  recommended_cpu_cores: 1
+  min_memory_mb: 128
+  recommended_memory_mb: 256
+  min_gpu_count: 0
+  gpu_type: none
+  min_vram_mb: 0
+  recommended_vram_mb: 0
+  disk_mb: 16
+
+model_profile:
+  parameter_count: 6424
+  parameter_count_text: 6424 parameters
+  flops: 0
+  flops_text: single discrete policy head
+  flops_input_shape: [1, 10]
+  model_size_mb: 1
+  precision: fp32
+
+safety:
+  risk_level: medium
+  requires_human_review: true

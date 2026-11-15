@@ -5,7 +5,9 @@ import unittest
 from unittest.mock import patch
 
 from commander_agent.agent_leases import AgentLease
+from commander_agent.agent_leases import AgentLeaseManager
 from commander_agent.main import CommanderAgent
+from test_agent_leases import FakeRegistry
 
 
 class EventuallyAvailableLeaseManager:
@@ -21,6 +23,50 @@ class EventuallyAvailableLeaseManager:
 
 
 class AgentDiscoveryRetryTest(unittest.TestCase):
+    def test_busy_worker_is_queued_until_the_other_workflow_releases_it(self):
+        registry = FakeRegistry()
+        registry.instances = registry.instances[:1]
+        registry.instances[0]["metadata"].update({"role": "track_threat", "skill_ids": "trajectory_tracking"})
+        manager = AgentLeaseManager(registry, resource_aware=False)
+        busy = manager.acquire_one("track_threat", "wf-first", "tracking", required_skill="trajectory_tracking")
+        with tempfile.TemporaryDirectory() as state_dir:
+            commander = CommanderAgent(mode="local", workflow_id="wf-next", state_dir=state_dir)
+            commander.lease_manager = manager
+            commander.agent_discovery_retries = 0
+            commander.request_timeout = 30
+            commander._delegate_leased_candidate = lambda *args, **kwargs: (True, None)
+            sleeps = []
+
+            def release_after_delay(seconds):
+                sleeps.append(seconds)
+                if len(sleeps) == 6:
+                    manager.release(busy)
+
+            with patch("commander_agent.main.time.sleep", side_effect=release_after_delay):
+                success = commander._delegate_task_with_lease(
+                    "track_threat", {"required_skill": "trajectory_tracking"},
+                )
+            self.assertTrue(success)
+            self.assertEqual(len(sleeps), 6)
+            self.assertFalse(manager.has_matching_lease("unrelated-role"))
+            self.assertFalse(manager.has_matching_lease("track_threat", required_skill="missing-skill"))
+        manager.close()
+
+    def test_busy_worker_wait_has_a_deadline(self):
+        registry = FakeRegistry()
+        registry.instances = registry.instances[:1]
+        manager = AgentLeaseManager(registry, resource_aware=False)
+        manager.acquire_one("recon", "wf-first", "recon")
+        with tempfile.TemporaryDirectory() as state_dir:
+            commander = CommanderAgent(mode="local", state_dir=state_dir)
+            commander.lease_manager = manager
+            commander.agent_discovery_retries = 0
+            commander.request_timeout = 0
+            with patch("commander_agent.main.time.sleep") as sleep:
+                self.assertFalse(commander._delegate_task_with_lease("recon", {}))
+            sleep.assert_not_called()
+        manager.close()
+
     def test_single_dispatch_retries_nacos_discovery_before_failing(self):
         target = {
             "ip": "127.0.0.1",

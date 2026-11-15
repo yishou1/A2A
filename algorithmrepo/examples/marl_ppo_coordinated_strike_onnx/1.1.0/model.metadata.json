@@ -1,0 +1,24 @@
+{
+  "model_source": "models/checkpoints/marl_ppo_coordinated_strike.pt",
+  "model_type": "marl_ppo_actor_critic",
+  "format": "onnx",
+  "opset": 17,
+  "obs_dim": 120,
+  "n_target_actions": 7,
+  "n_role_actions": 3,
+  "n_agents": 10,
+  "role_order": [
+    "idle",
+    "primary",
+    "support"
+  ],
+  "target_action_meaning": "0=unassigned, 1..6=targets[0..5]",
+  "inference_pipeline": {
+    "name": "coordinated_strike_ma_v1",
+    "contract_version": "1",
+    "policy_variant": "ppo",
+    "input_contract": "slim_situation_v1",
+    "output_contract": "compact_result_v1"
+  },
+  "sibling_python_runtime": "agent/inference/models/coordinated_strike_runtime.py"
+}

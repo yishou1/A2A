@@ -1,0 +1,68 @@
+{
+ "attack_events": [
+  {
+   "platform_id": "P1",
+   "target_id": "T1",
+   "weapon_model": "长矛",
+   "rounds": 3,
+   "mode": "salvo_ripple",
+   "mode_name": "齐射+连射",
+   "t_start_s": 2.0,
+   "t_end_s": 12.0,
+   "width_s": 10.0,
+   "channels": [
+    1,
+    2,
+    1
+   ],
+   "launch_times_s": [
+    2.0,
+    2.0,
+    12.0
+   ],
+   "action": 8,
+   "weapon_index": 0,
+   "mode_id": 2,
+   "expected_pk": 0.957125,
+   "score": 0.4476475581820424,
+   "assessment": {
+    "distance_m": 14524.452357808761,
+    "closing_mps": 348.6406785763468,
+    "urgency_s": 41.66023430518346,
+    "target_speed_mps": 282.2196230283104,
+    "value": 0.6244195462265038
+   }
+  },
+  {
+   "platform_id": "P1",
+   "target_id": "T2",
+   "weapon_model": "长矛",
+   "rounds": 2,
+   "mode": "salvo_ripple",
+   "mode_name": "齐射+连射",
+   "t_start_s": 2.0,
+   "t_end_s": 2.0,
+   "width_s": 0.0,
+   "channels": [
+    1,
+    2
+   ],
+   "launch_times_s": [
+    2.0,
+    2.0
+   ],
+   "action": 5,
+   "weapon_index": 0,
+   "mode_id": 2,
+   "expected_pk": 0.8775000000000001,
+   "score": 0.28306934623044866,
+   "assessment": {
+    "distance_m": 9852.291589516697,
+    "closing_mps": 101.1288599012141,
+    "urgency_s": 97.42314507590346,
+    "target_speed_mps": 169.33177381698624,
+    "value": 0.4365462635104828
+   }
+  }
+ ]
+}

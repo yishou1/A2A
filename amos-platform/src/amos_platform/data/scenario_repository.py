@@ -25,6 +25,8 @@ WEAPON_CATALOG = {
         p_kill=0.76,
         warhead="simulation",
         guidance="terrain_contour_satellite",
+        tnt_equivalent_kg=280,
+        precision_m=35,
     ),
     "舰载反舰导弹": WeaponSpec(
         weapon_id="SIM-ASHM-01",
@@ -35,6 +37,8 @@ WEAPON_CATALOG = {
         p_kill=0.78,
         warhead="simulation",
         guidance="active_radar",
+        tnt_equivalent_kg=220,
+        precision_m=45,
     ),
     "空地防区外弹药": WeaponSpec(
         weapon_id="SIM-AGM-01",
@@ -45,6 +49,8 @@ WEAPON_CATALOG = {
         p_kill=0.82,
         warhead="simulation",
         guidance="multi_mode",
+        tnt_equivalent_kg=150,
+        precision_m=25,
     ),
     "无人机协同攻击弹药": WeaponSpec(
         weapon_id="SIM-SWARM-01",
@@ -55,6 +61,8 @@ WEAPON_CATALOG = {
         p_kill=0.68,
         warhead="simulation",
         guidance="cooperative_network",
+        tnt_equivalent_kg=80,
+        precision_m=20,
     ),
     "舰载无人机空地导弹": WeaponSpec(
         weapon_id="SIM-CARRIER-AGM-01",
@@ -65,6 +73,8 @@ WEAPON_CATALOG = {
         p_kill=0.82,
         warhead="simulation",
         guidance="multi_mode_standoff",
+        tnt_equivalent_kg=120,
+        precision_m=18,
     ),
     "自杀式无人机战斗部": WeaponSpec(
         weapon_id="SIM-ONEWAY-UAV-01",
@@ -75,6 +85,8 @@ WEAPON_CATALOG = {
         p_kill=0.72,
         warhead="simulation",
         guidance="operator_authorized_eo_terminal",
+        tnt_equivalent_kg=60,
+        precision_m=12,
     ),
     "巡飞攻击载荷": WeaponSpec(
         weapon_id="SIM-LOITER-01",
@@ -85,6 +97,8 @@ WEAPON_CATALOG = {
         p_kill=0.72,
         warhead="simulation",
         guidance="operator_authorized_eo_terminal",
+        tnt_equivalent_kg=50,
+        precision_m=10,
     ),
 }
 

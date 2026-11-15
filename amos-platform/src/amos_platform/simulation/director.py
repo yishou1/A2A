@@ -177,6 +177,8 @@ class DirectorService:
 
     def _ensure_checkpoint_can_advance(self) -> None:
         """Fail closed when the current checkpoint has no trusted analysis."""
+        if self._state.get("director_status") == "error" and self._state.get("last_error"):
+            raise DirectorError(f"{self._state['last_error']}；请重置场景后重试")
         checkpoint = self._state.get("current_checkpoint")
         if not isinstance(checkpoint, dict):
             return

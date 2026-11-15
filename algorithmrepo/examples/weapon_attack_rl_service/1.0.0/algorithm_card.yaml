@@ -1,0 +1,95 @@
+algorithm_id: weapon_attack_rl_service
+version: 1.0.0
+display_name: Weapon Attack RL Service
+backend_type: python_http_service
+status: validated
+
+task_family: planning
+modalities:
+  input:
+    - structured_json
+  output:
+    - structured_json
+
+capabilities:
+  - weapon_attack_planning
+  - reinforcement_learning
+  - ppo
+  - online_service
+  - attack_event_cards
+
+agent_card:
+  summary: >
+    End-to-end weapon-attack planning (weapon model, rounds, attack mode,
+    event window, width, channels) from a slim engagement JSON, mirrored
+    with the local C++ SDK pipeline weapon_attack_rl_v1 contract.
+  when_to_use:
+    - A platform-target assignment needs a complete attack-event card in one
+      call from web or script clients, without the C++ SDK.
+    - Online business-level access is required (the _onnx package only
+      exposes the obs-level policy core over HTTP).
+  when_not_to_use:
+    - Stochastic (sampling) decode is required; deterministic decode only.
+    - Joint inventory arbitration across several targets on one platform is
+      required; the v1 plans each assignment independently.
+  input_description: >
+    Slim engagement JSON with assignments, targets (id, speed, lon, lat, alt)
+    and platforms (id, position, motion, weapons with inventory).
+  output_description: >
+    Attack-event envelope: attack_events array, each card carrying weapon
+    model and rounds, mode, event window, width, channels, expected
+    destruction and score.
+
+machine_spec:
+  input_schema_ref: input.schema.json
+  output_schema_ref: output.schema.json
+  runtime:
+    backend_type: python_http_service
+    endpoint: http://127.0.0.1:9051/predict
+    health_endpoint: http://127.0.0.1:9051/health
+    metadata_endpoint: http://127.0.0.1:9051/metadata
+    timeout_ms: 15000
+
+constraints:
+  max_input_chars: 2000000
+  max_request_bytes: 4194304
+  batch_supported: false
+  streaming_supported: false
+
+performance:
+  latency_ms_p50: 5
+  latency_ms_p95: 50
+  primary_metric: golden_case_correctness
+  primary_score: 1.0
+  time_complexity: O(n_assignments)
+  space_complexity: O(n_assignments)
+  complexity_variable: number of platform-target assignments per call
+  performance_notes: >
+    Policy core runs through ONNX Runtime; engagement geometry, value
+    scoring, action masking, decision decode and attack-event expansion are
+    pure Python runtime logic shared with the local C++ SDK pipeline
+    contract.
+
+resource_requirements:
+  min_cpu_cores: 1
+  recommended_cpu_cores: 1
+  min_memory_mb: 256
+  recommended_memory_mb: 512
+  min_gpu_count: 0
+  gpu_type: none
+  min_vram_mb: 0
+  recommended_vram_mb: 0
+  disk_mb: 16
+
+model_profile:
+  parameter_count: 6424
+  parameter_count_text: 6424 parameters
+  flops: 0
+  flops_text: single discrete policy head
+  flops_input_shape: [1, 10]
+  model_size_mb: 1
+  precision: fp32
+
+safety:
+  risk_level: medium
+  requires_human_review: true

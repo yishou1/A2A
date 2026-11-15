@@ -1,0 +1,91 @@
+algorithm_id: marl_coordinated_strike_service
+version: 1.0.0
+display_name: MARL Coordinated Strike Service
+backend_type: python_http_service
+status: validated
+
+task_family: planning
+modalities:
+  input:
+    - structured_json
+  output:
+    - structured_json
+
+capabilities:
+  - coordinated_strike
+  - marl_ppo
+  - marl_a3c
+  - marl_dqn
+  - timing_sync_volley
+
+agent_card:
+  summary: >
+    End-to-end coordinated-strike planning (primary arbitration, COORD_CALL /
+    COORD_RESPOND, timing-sync volley, rewards) from a slim situation, with
+    PPO / A3C / DQN policies switchable via the algo field.
+  when_to_use:
+    - A strike situation needs target assignment, a single primary, supports,
+      and delay-to-sync-fire decisions in one call.
+  when_not_to_use:
+    - Stochastic (sampling) decode is required; deterministic decode only.
+    - Single-agent policy scores without coordination are enough; prefer the
+      marl_*_coordinated_strike_onnx packages.
+  input_description: >
+    Slim situation with targets (1-6) and strike assets (1-10); optional
+    deterministic / call_and_response flags and algo in ppo | a3c | dqn.
+  output_description: >
+    Compact result: strike plan, COORD_CALL with responses, primary arbitration
+    scores, marl intents, and per-agent rewards.
+
+machine_spec:
+  input_schema_ref: input.schema.json
+  output_schema_ref: output.schema.json
+  runtime:
+    backend_type: python_http_service
+    endpoint: http://127.0.0.1:9050/predict
+    health_endpoint: http://127.0.0.1:9050/health
+    metadata_endpoint: http://127.0.0.1:9050/metadata
+    timeout_ms: 15000
+
+constraints:
+  max_input_chars: 2000000
+  max_request_bytes: 4194304
+  batch_supported: false
+  streaming_supported: false
+
+performance:
+  latency_ms_p50: 40
+  latency_ms_p95: 200
+  primary_metric: golden_case_correctness
+  primary_score: 1.0
+  time_complexity: O(n_agents x n_targets)
+  space_complexity: O(n_agents)
+  complexity_variable: up to 10 strike assets and 6 targets per call
+  performance_notes: >
+    Policy core runs through ONNX Runtime; observation building, arbitration,
+    call-and-response, and timing rules are pure Python runtime logic shared
+    with the local C++ SDK pipeline contract.
+
+resource_requirements:
+  min_cpu_cores: 1
+  recommended_cpu_cores: 2
+  min_memory_mb: 512
+  recommended_memory_mb: 1024
+  min_gpu_count: 0
+  gpu_type: none
+  min_vram_mb: 0
+  recommended_vram_mb: 0
+  disk_mb: 64
+
+model_profile:
+  parameter_count: 41611
+  parameter_count_text: 41611 parameters (largest policy head, PPO/A3C)
+  flops: 0
+  flops_text: shared encoder + dual discrete heads per policy core
+  flops_input_shape: [1, 120]
+  model_size_mb: 1
+  precision: fp32
+
+safety:
+  risk_level: medium
+  requires_human_review: true

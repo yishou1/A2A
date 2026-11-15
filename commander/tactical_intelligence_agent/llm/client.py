@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time # 记录实际等待时长，帮助区分模型超时和响应解析错误。
 from dataclasses import dataclass
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -15,6 +16,10 @@ from llm.audit import strict_llm_required
 
 class LLMClientError(RuntimeError):
     pass
+
+
+class LLMTimeoutError(LLMClientError): # 为模型等待超时提供独立类型，避免当作无效计划重复生成。
+    pass # 调用方可以保留既有 LLMClientError 处理方式。
 
 
 @dataclass(frozen=True)
@@ -142,17 +147,24 @@ class OpenAICompatibleClient:
         url, headers = self._request_target()
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         request = Request(url, data=body, headers=headers, method="POST")
+        started = time.monotonic() # 从实际请求开始计算耗时。
+        print(f"[TIA LLM] requesting model={self.model} timeout={self.timeout:g}s prompt_chars={len(system_prompt) + len(user_prompt)} max_tokens={self.max_tokens}", flush=True) # 仅记录规模和预算，不输出提示、密钥或业务输入。
         try:
             with urlopen(request, timeout=self.timeout) as response:
                 data = json.loads(response.read().decode("utf-8"))
+        except TimeoutError as exc: # 同时覆盖连接等待和非流式响应读取超时。
+            raise LLMTimeoutError(f"Model {self.model} response timed out after {time.monotonic() - started:.1f}s (request limit {self.timeout:g}s)") from exc # 将模型名及实际耗时保留到工作流错误中。
         except HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
             raise LLMClientError(f"LLM request failed: HTTP {exc.code}: {detail}") from exc
         except URLError as exc:
+            if isinstance(exc.reason, TimeoutError): # urllib 也可能把底层超时包装在 reason 内。
+                raise LLMTimeoutError(f"Model {self.model} response timed out after {time.monotonic() - started:.1f}s (request limit {self.timeout:g}s)") from exc # 保持同一种可识别的模型超时类型。
             raise LLMClientError(f"LLM request failed: {exc}") from exc
         except ValueError as exc:
             raise LLMClientError("LLM returned invalid JSON response.") from exc
         self.last_response_model = str(data.get("model") or "") if isinstance(data, dict) else ""
+        print(f"[TIA LLM] response model={self.last_response_model} elapsed={time.monotonic() - started:.1f}s", flush=True) # 记录模型实际完成时间，便于核对虚拟机性能。
         if strict_llm_required() and self.last_response_model != self.model:
             raise LLMClientError(
                 f"LLM response model mismatch: expected {self.model}, got "

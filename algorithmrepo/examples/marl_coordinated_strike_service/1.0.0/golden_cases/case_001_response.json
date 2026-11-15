@@ -1,0 +1,435 @@
+{
+  "ok": true,
+  "request_id": "coord-demo-001",
+  "trace_id": "trace-coord-demo",
+  "algorithm_id": "marl_coordinated_strike_service",
+  "version": "1.0.0",
+  "outputs": {
+    "algorithm": "MARL-PPO-Coordinated-Strike",
+    "protocol": "call_and_response",
+    "plan": {
+      "target_id": "T-0003",
+      "sync_time": 14.0,
+      "primary": {
+        "asset_id": "A-3",
+        "strike_time": 14.0,
+        "fire_at": 14.0,
+        "delay": 0.0,
+        "decision": "lead",
+        "role": "primary"
+      },
+      "supports": [
+        {
+          "asset_id": "A-1",
+          "strike_time": 7.0,
+          "fire_at": 14.0,
+          "delay": 7.0,
+          "decision": "join_delayed",
+          "role": "support"
+        },
+        {
+          "asset_id": "A-2",
+          "strike_time": 10.0,
+          "fire_at": 14.0,
+          "delay": 4.0,
+          "decision": "join_delayed",
+          "role": "support"
+        },
+        {
+          "asset_id": "A-6",
+          "strike_time": 8.0,
+          "fire_at": 14.0,
+          "delay": 6.0,
+          "decision": "join_delayed",
+          "role": "support"
+        },
+        {
+          "asset_id": "A-7",
+          "strike_time": 9.5,
+          "fire_at": 14.0,
+          "delay": 4.5,
+          "decision": "join_delayed",
+          "role": "support"
+        },
+        {
+          "asset_id": "A-8",
+          "strike_time": 9.0,
+          "fire_at": 14.0,
+          "delay": 5.0,
+          "decision": "join_delayed",
+          "role": "support"
+        }
+      ],
+      "aborted": [
+        {
+          "asset_id": "A-4",
+          "strike_time": 18.0,
+          "fire_at": null,
+          "delay": 0.0,
+          "decision": "abort",
+          "role": "support",
+          "reason": "tn>t"
+        }
+      ]
+    },
+    "call": {
+      "msg_type": "COORD_CALL",
+      "from": "A-3",
+      "to": [
+        "A-1",
+        "A-2",
+        "A-4",
+        "A-5",
+        "A-6",
+        "A-7",
+        "A-8"
+      ],
+      "target_id": "T-0003",
+      "sync_time": 14.0,
+      "primary_tn": 14.0,
+      "target_threat": 0.91
+    },
+    "responses": [
+      {
+        "asset_id": "A-1",
+        "response": "accept",
+        "strike_time": 7.0,
+        "local_tn": 7.0,
+        "ref_sync_time": 14.0,
+        "reason": "愿意协同，进入时差规则"
+      },
+      {
+        "asset_id": "A-2",
+        "response": "accept",
+        "strike_time": 10.0,
+        "local_tn": 10.0,
+        "ref_sync_time": 14.0,
+        "reason": "愿意协同，进入时差规则"
+      },
+      {
+        "asset_id": "A-4",
+        "response": "accept",
+        "strike_time": 18.0,
+        "local_tn": 18.0,
+        "ref_sync_time": 14.0,
+        "reason": "愿意协同，进入时差规则"
+      },
+      {
+        "asset_id": "A-5",
+        "response": "decline",
+        "strike_time": 9.0,
+        "local_tn": 9.0,
+        "ref_sync_time": 14.0,
+        "reason": "不可用/无弹，不适合打击"
+      },
+      {
+        "asset_id": "A-6",
+        "response": "accept",
+        "strike_time": 8.0,
+        "local_tn": 8.0,
+        "ref_sync_time": 14.0,
+        "reason": "愿意协同，进入时差规则"
+      },
+      {
+        "asset_id": "A-7",
+        "response": "accept",
+        "strike_time": 9.5,
+        "local_tn": 9.5,
+        "ref_sync_time": 14.0,
+        "reason": "愿意协同，进入时差规则"
+      },
+      {
+        "asset_id": "A-8",
+        "response": "accept",
+        "strike_time": 9.0,
+        "local_tn": 9.0,
+        "ref_sync_time": 14.0,
+        "reason": "愿意协同，进入时差规则"
+      }
+    ],
+    "marl_intents": [
+      {
+        "asset_id": "A-1",
+        "target_action": 1,
+        "role_action": 2,
+        "role_name": "support",
+        "role_probs": [
+          0.3289,
+          0.3714,
+          0.2997
+        ],
+        "target_probs": [
+          0.1401,
+          0.1867,
+          0.1368,
+          0.1451,
+          0.1381,
+          0.1239,
+          0.1293
+        ],
+        "value": -0.0725,
+        "strike_time": 7.0,
+        "available": true,
+        "remaining_ammo": 1.0
+      },
+      {
+        "asset_id": "A-2",
+        "target_action": 1,
+        "role_action": 2,
+        "role_name": "support",
+        "role_probs": [
+          0.3486,
+          0.3824,
+          0.269
+        ],
+        "target_probs": [
+          0.141,
+          0.182,
+          0.1378,
+          0.1492,
+          0.1361,
+          0.1261,
+          0.1278
+        ],
+        "value": 0.0606,
+        "strike_time": 10.0,
+        "available": true,
+        "remaining_ammo": 1.0
+      },
+      {
+        "asset_id": "A-3",
+        "target_action": 1,
+        "role_action": 1,
+        "role_name": "primary",
+        "role_probs": [
+          0.3589,
+          0.3768,
+          0.2643
+        ],
+        "target_probs": [
+          0.1414,
+          0.1804,
+          0.1387,
+          0.1485,
+          0.1348,
+          0.1288,
+          0.1274
+        ],
+        "value": 0.1014,
+        "strike_time": 14.0,
+        "available": true,
+        "remaining_ammo": 0.9
+      },
+      {
+        "asset_id": "A-4",
+        "target_action": 1,
+        "role_action": 2,
+        "role_name": "support",
+        "role_probs": [
+          0.3725,
+          0.3815,
+          0.246
+        ],
+        "target_probs": [
+          0.1447,
+          0.1786,
+          0.1355,
+          0.1478,
+          0.1377,
+          0.1323,
+          0.1234
+        ],
+        "value": 0.1859,
+        "strike_time": 18.0,
+        "available": true,
+        "remaining_ammo": 1.0
+      },
+      {
+        "asset_id": "A-5",
+        "target_action": 0,
+        "role_action": 0,
+        "role_name": "idle",
+        "role_probs": [
+          0.3551,
+          0.3611,
+          0.2838
+        ],
+        "target_probs": [
+          0.1389,
+          0.1715,
+          0.14,
+          0.1533,
+          0.1374,
+          0.1322,
+          0.1267
+        ],
+        "value": 0.2119,
+        "strike_time": 9.0,
+        "available": false,
+        "remaining_ammo": 0.0
+      },
+      {
+        "asset_id": "A-6",
+        "target_action": 1,
+        "role_action": 2,
+        "role_name": "support",
+        "role_probs": [
+          0.3438,
+          0.3648,
+          0.2914
+        ],
+        "target_probs": [
+          0.1398,
+          0.1856,
+          0.1371,
+          0.1435,
+          0.1387,
+          0.1266,
+          0.1287
+        ],
+        "value": -0.0108,
+        "strike_time": 8.0,
+        "available": true,
+        "remaining_ammo": 1.0
+      },
+      {
+        "asset_id": "A-7",
+        "target_action": 1,
+        "role_action": 2,
+        "role_name": "support",
+        "role_probs": [
+          0.3435,
+          0.3729,
+          0.2836
+        ],
+        "target_probs": [
+          0.139,
+          0.1803,
+          0.1391,
+          0.1493,
+          0.1376,
+          0.1269,
+          0.1279
+        ],
+        "value": 0.0387,
+        "strike_time": 9.5,
+        "available": true,
+        "remaining_ammo": 0.3
+      },
+      {
+        "asset_id": "A-8",
+        "target_action": 1,
+        "role_action": 2,
+        "role_name": "support",
+        "role_probs": [
+          0.3429,
+          0.3639,
+          0.2931
+        ],
+        "target_probs": [
+          0.1401,
+          0.1857,
+          0.1368,
+          0.1464,
+          0.1369,
+          0.1254,
+          0.1287
+        ],
+        "value": -0.026,
+        "strike_time": 9.0,
+        "available": true,
+        "remaining_ammo": 1.0
+      }
+    ],
+    "primary_arbitration": {
+      "winner": "A-3",
+      "ideal_tn": 11.625,
+      "median_tn": 9.5,
+      "scores": [
+        {
+          "asset_id": "A-3",
+          "total": 0.8262,
+          "coverage": 0.8333,
+          "threat": 1.0,
+          "timing": 0.7841,
+          "pi_primary": 0.3768,
+          "selected": true
+        },
+        {
+          "asset_id": "A-4",
+          "total": 0.8222,
+          "coverage": 1.0,
+          "threat": 1.0,
+          "timing": 0.4205,
+          "pi_primary": 0.3815,
+          "selected": false
+        },
+        {
+          "asset_id": "A-2",
+          "total": 0.792,
+          "coverage": 0.6667,
+          "threat": 1.0,
+          "timing": 0.8523,
+          "pi_primary": 0.3824,
+          "selected": false
+        },
+        {
+          "asset_id": "A-8",
+          "total": 0.6553,
+          "coverage": 0.3333,
+          "threat": 1.0,
+          "timing": 0.7614,
+          "pi_primary": 0.3639,
+          "selected": false
+        },
+        {
+          "asset_id": "A-7",
+          "total": 0.6537,
+          "coverage": 0.5,
+          "threat": 1.0,
+          "timing": 0.8068,
+          "pi_primary": 0.3729,
+          "selected": false
+        },
+        {
+          "asset_id": "A-6",
+          "total": 0.5789,
+          "coverage": 0.1667,
+          "threat": 1.0,
+          "timing": 0.6705,
+          "pi_primary": 0.3648,
+          "selected": false
+        },
+        {
+          "asset_id": "A-1",
+          "total": 0.503,
+          "coverage": 0.0,
+          "threat": 1.0,
+          "timing": 0.5795,
+          "pi_primary": 0.3714,
+          "selected": false
+        }
+      ]
+    },
+    "rewards": [
+      1.2467,
+      0.8967,
+      1.4197,
+      -0.30330000000000007,
+      1.0267,
+      1.2467,
+      1.2467,
+      1.2467
+    ],
+    "info": {
+      "primary_idx": 2,
+      "joined": 5,
+      "aborted": 1
+    },
+    "done": true
+  },
+  "usage": {
+    "latency_ms": 0
+  },
+  "error": null
+}

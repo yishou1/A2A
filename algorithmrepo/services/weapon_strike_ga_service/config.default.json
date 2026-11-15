@@ -1,0 +1,25 @@
+{
+ "mode": {
+  "salvo_ratio": 0.5,
+  "ripple_interval_s": 0.5,
+  "mode_switch_delay_s": 1.0
+ },
+ "scoring": {
+  "weights": {"hit_prob": 0.5, "time": 0.25, "resource": 0.15, "concentration": 0.10},
+  "p_saturation": 0.99,
+  "reference_tnt_kg": "max_single",
+  "time_reference_s": 1.0,
+  "round_reference": 100.0,
+  "concentration_reference": 100.0
+ },
+ "defaults": {
+  "default_available_count": 4
+ },
+ "solver": {
+  "population": 50,
+  "generations": 100,
+  "mutation": 0.1,
+  "seed": null
+ },
+ "ripple_order": "by_hit_prob"
+}
