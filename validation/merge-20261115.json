@@ -1,0 +1,27 @@
+{
+  "date": "2026-11-15",
+  "branch": "integration/win7-offline-20261115",
+  "runtime": "bundled Python 3.11.9; ORT 1.20.1; torch 2.6.0+cpu",
+  "tests": {
+    "model_and_http": {
+      "passed": 32
+    },
+    "track_agent": {
+      "passed": 35,
+      "skipped": 1
+    },
+    "native_deployment_control": {
+      "passed": 15
+    },
+    "python_compile": "passed"
+  },
+  "notes": [
+    "Model tests prepend algorithmrepo/scripts to scripts namespace to avoid root scripts package shadowing.",
+    "Port 9038 retained; port 9022 belongs to another bundled service."
+  ],
+  "not_verified": [
+    "C++ compilation / native binary rebuild",
+    "Windows 7 machine execution",
+    "Full game/service end-to-end acceptance"
+  ]
+}

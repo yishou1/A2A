@@ -38,3 +38,6 @@ amos-platform/.playwright/
 # Native Windows release caches and generated customer packages
 /.windows-build/
 /artifacts/windows-native/
+
+# Built UI retained in the offline bundle; rebuild from source for development.
+/algorithmrepo/web/dist/
