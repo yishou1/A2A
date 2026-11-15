@@ -1,0 +1,30 @@
+{
+  "assembled": true,
+  "release_status": "merged_source_candidate_pending_native_rebuild_and_win7_validation",
+  "target": "Windows 7 SP1 x64",
+  "windows7_execution_verified": false,
+  "windows_acceptance": "pending_user_machine_validation",
+  "build_host": "Windows-10-10.0.26200-SP0",
+  "build_host_integration": "historical_pre_merge_only",
+  "base_release": "A2A-Windows-x64-CPU-fixed-20261020",
+  "verification_entry": "Verify-Win7.cmd",
+  "validation_report": "data/validation/win7-machine-check.json",
+  "build_host_service_count": 46,
+  "build_host_self_test_checks": 52,
+  "scenario_planning_adapters": "passed_3_scenarios",
+  "bundled_firefox_ui": "passed_on_build_host",
+  "bundled_algorithm_entries": 49,
+  "catalog_coverage": "49_of_49_registered_and_active",
+  "native_sdk_versioned_model": "PPO_1.1.0_delivery_and_inference_passed",
+  "packaging_date": "2026-10-27",
+  "requires_unpack_script": false,
+  "cumulative_fixes_included": true,
+  "current_native_attack_solver": "2026-10-27-structured-network-native",
+  "current_native_integration_report": "validation/native-attack-integration-build-host.json",
+  "historical_fields_note": "Existing broad integration and catalog fields refer to earlier build-host checks; this update checks the current native service and three planning adapters, not full LLM workflows.",
+  "merged_sources": {
+    "zsl_new": "2894618",
+    "wang_chong_pr": 4,
+    "cmax/algorithmrepo": "13c8090"
+  }
+}

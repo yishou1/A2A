@@ -1,0 +1,6 @@
+{
+  "private_cpp_runtime": "14.29.30157",
+  "python_vcruntime": "shipped with PythonVista",
+  "source": "https://aka.ms/vs/16/release/vc_redist.x64.exe",
+  "symbol_compatibility_check": "all observed unqualified VC runtime imports are present in VS2019 runtime exports"
+}

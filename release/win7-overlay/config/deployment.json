@@ -1,0 +1,1058 @@
+{
+  "version": "windows7-native-cpu-20261027",
+  "target": "windows7-sp1-amd64",
+  "minimum_memory_gib": 15,
+  "minimum_available_memory_gib": 8,
+  "minimum_free_gib": 5,
+  "tia_use_mock": true,
+  "required_algorithms": [
+    "intent_gaussian_naive_bayes_onnx",
+    "intent_gaussian_naive_bayes",
+    "conditional_tabular_gan",
+    "federated_fedavg_aggregator",
+    "mission_completion_scorer",
+    "weapon_strike_ga_service"
+  ],
+  "required_files": [
+    "app/algorithmrepo/examples/intent_gaussian_naive_bayes_onnx/1.0.0/model.onnx",
+    "app/algorithmrepo/web/dist/index.html",
+    "models/huggingface/hub/models--sentence-transformers--paraphrase-MiniLM-L6-v2/refs/main",
+    "models/huggingface/hub/models--sentence-transformers--paraphrase-MiniLM-L6-v2/snapshots/c9a2bfebc254878aee8c3aca9e6844d5bbb102d1/1_Pooling/config.json",
+    "models/huggingface/hub/models--sentence-transformers--paraphrase-MiniLM-L6-v2/snapshots/c9a2bfebc254878aee8c3aca9e6844d5bbb102d1/config.json",
+    "models/huggingface/hub/models--sentence-transformers--paraphrase-MiniLM-L6-v2/snapshots/c9a2bfebc254878aee8c3aca9e6844d5bbb102d1/model.safetensors",
+    "models/huggingface/hub/models--sentence-transformers--paraphrase-MiniLM-L6-v2/snapshots/c9a2bfebc254878aee8c3aca9e6844d5bbb102d1/modules.json",
+    "models/huggingface/hub/models--sentence-transformers--paraphrase-MiniLM-L6-v2/snapshots/c9a2bfebc254878aee8c3aca9e6844d5bbb102d1/sentence_bert_config.json",
+    "models/huggingface/hub/models--sentence-transformers--paraphrase-MiniLM-L6-v2/snapshots/c9a2bfebc254878aee8c3aca9e6844d5bbb102d1/tokenizer.json",
+    "models/huggingface/hub/models--sentence-transformers--paraphrase-MiniLM-L6-v2/snapshots/c9a2bfebc254878aee8c3aca9e6844d5bbb102d1/tokenizer_config.json",
+    "models/tiktoken/9b5ad71b2ce5302211f9c61530b329a4922fc6a4",
+    "models/tiktoken/fb374d419588a4632f3f557e76b4b70aebbca790",
+    "runtime/algolib/algolib.exe",
+    "runtime/algolib/algolib_server.exe",
+    "runtime/algolib/onnxruntime.dll",
+    "runtime/jre/bin/java.exe",
+    "runtime/nacos/target/nacos-server.jar",
+    "runtime/python/python.exe",
+    "sdk/algolib-local-windows-x64.zip",
+    "sdk/call_algorithm.exe",
+    "sdk/local-onnx/algolib_local.dll",
+    "sdk/local-onnx/local_model.exe",
+    "runtime/ollama/lib/ollama/llama-server.exe",
+    "tools/local_model_api.py",
+    "runtime/browser/firefox.exe",
+    "runtime/python/a2aw7.dll",
+    "runtime/python/api-ms-win-core-path-l1-1-0.dll",
+    "runtime/llama-win7-x64/llama-server.exe",
+    "runtime/llama-win7-x64/ggml-cpu-x64.dll",
+    "runtime/llama-win7-x64/a2acpu.dll",
+    "runtime/llama-win7-avx2/llama-server.exe",
+    "runtime/llama-win7-avx2/ggml-cpu-haswell.dll",
+    "tools/model_cpu_runtime.py",
+    "app/algorithmrepo/services/weapon_strike_ga_service/native/weapon_strike_native.exe",
+    "app/commander/services/weapon_strike_ga_service/native/weapon_strike_native.exe"
+  ],
+  "services": [
+    {
+      "name": "nacos",
+      "command": [
+        "{root}/runtime/jre/bin/java.exe",
+        "-Xms256m",
+        "-Xmx512m",
+        "-Xmn128m",
+        "-Dnacos.standalone=true",
+        "-Dnacos.home={root}/runtime/nacos",
+        "-Dloader.path={root}/runtime/nacos/plugins",
+        "-jar",
+        "{root}/runtime/nacos/target/nacos-server.jar",
+        "--server.port=8848",
+        "--server.address=127.0.0.1",
+        "--spring.config.additional-location=file:{root}/runtime/nacos/conf/",
+        "--logging.config={root}/runtime/nacos/conf/nacos-logback.xml"
+      ],
+      "health": "http://127.0.0.1:8848/nacos/v1/console/health/readiness",
+      "ports": [
+        8848,
+        9848,
+        9849
+      ],
+      "cwd": "{root}/runtime/nacos",
+      "env": {},
+      "timeout": 240
+    },
+    {
+      "name": "auth-mock",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/commander/scripts/auth_mock_server.py"
+      ],
+      "health": "http://127.0.0.1:8080/health",
+      "ports": [
+        8080
+      ],
+      "cwd": "{root}/app",
+      "env": {},
+      "timeout": 240
+    },
+    {
+      "name": "local-model-chat",
+      "command": [
+        "{root}/runtime/llama-win7-x64/llama-server.exe",
+        "--model",
+        "{root}/models/ollama/blobs/sha256-3d0b790534fe4b79525fc3692950408dca41171676ed7e21db57af5c65ef6ab6",
+        "--alias",
+        "qwen3:1.7b",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "11435",
+        "--no-webui",
+        "--offline",
+        "--no-mmap",
+        "--n-gpu-layers",
+        "0",
+        "--threads",
+        "4",
+        "--ctx-size",
+        "4096",
+        "--parallel",
+        "1",
+        "--jinja",
+        "--reasoning",
+        "off"
+      ],
+      "health": "http://127.0.0.1:11435/health",
+      "ports": [
+        11435
+      ],
+      "cwd": "{root}/runtime/llama-win7-x64",
+      "env": {},
+      "timeout": 300
+    },
+    {
+      "name": "local-model-embedding",
+      "command": [
+        "{root}/runtime/llama-win7-x64/llama-server.exe",
+        "--model",
+        "{root}/models/ollama/blobs/sha256-06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+        "--alias",
+        "qwen3-embedding:0.6b",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "11436",
+        "--no-webui",
+        "--offline",
+        "--no-mmap",
+        "--n-gpu-layers",
+        "0",
+        "--threads",
+        "4",
+        "--ctx-size",
+        "4096",
+        "--parallel",
+        "1",
+        "--embedding",
+        "--pooling",
+        "last",
+        "--batch-size",
+        "4096",
+        "--ubatch-size",
+        "4096"
+      ],
+      "health": "http://127.0.0.1:11436/health",
+      "ports": [
+        11436
+      ],
+      "cwd": "{root}/runtime/llama-win7-x64",
+      "env": {},
+      "timeout": 300
+    },
+    {
+      "name": "ollama",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/tools/local_model_api.py"
+      ],
+      "health": "http://127.0.0.1:11434/api/tags",
+      "ports": [
+        11434
+      ],
+      "cwd": "{root}",
+      "env": {},
+      "timeout": 120
+    },
+    {
+      "name": "synapserag",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "uvicorn",
+        "api_server:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000"
+      ],
+      "health": "http://127.0.0.1:8000/api/health",
+      "ports": [
+        8000
+      ],
+      "cwd": "{root}/app/algorithmrepo/services/synapserag",
+      "env": {},
+      "timeout": 600,
+      "indexed": true
+    },
+    {
+      "name": "algorithm-battlefield_rtdetr_detector",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/battlefield_rtdetr_detector/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9020/health",
+      "ports": [
+        9020
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9020"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-closed_loop_decision_advisor",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/closed_loop_decision_advisor/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9015/health",
+      "ports": [
+        9015
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9015"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-clustering_engine",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/clustering_engine/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9031/health",
+      "ports": [
+        9031
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9031"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-compliance_authorization_core",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/compliance_authorization_core/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9037/health",
+      "ports": [
+        9037
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9037"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-conditional_tabular_gan",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/conditional_tabular_gan/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9035/health",
+      "ports": [
+        9035
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9035"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-decision_planning_core",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/decision_planning_core/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9036/health",
+      "ports": [
+        9036
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9036"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-edl_evidential_verifier",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/edl_evidential_verifier/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9022/health",
+      "ports": [
+        9022
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9022"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-execution_control_planner",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/execution_control_planner/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9012/health",
+      "ports": [
+        9012
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9012"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-execution_rule_matcher",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/execution_rule_matcher/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9010/health",
+      "ports": [
+        9010
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9010"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-federated_fedavg_aggregator",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/federated_fedavg_aggregator/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9034/health",
+      "ports": [
+        9034
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9034"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-track-threat",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/track_threat_algorithms/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9038/graph_relation_reasoner/health",
+      "ports": [
+        9038
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9038"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-imagebind_multimodal_encoder",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/imagebind_multimodal_encoder/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9025/health",
+      "ports": [
+        9025
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9025"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-intent_gaussian_naive_bayes",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/intent_gaussian_naive_bayes/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9033/health",
+      "ports": [
+        9033
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9033"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-knowledge_semantic_comm",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/knowledge_semantic_comm/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9029/health",
+      "ports": [
+        9029
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9029"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-marl_dynamic_router",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/marl_dynamic_router/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9030/health",
+      "ports": [
+        9030
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9030"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-marl_ppo_task_scheduler",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/marl_ppo_task_scheduler/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9024/health",
+      "ports": [
+        9024
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9024"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-marl_coordinated_strike_service",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/marl_coordinated_strike_service/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9050/health",
+      "ports": [
+        9050
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9050"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-mission_completion_scorer",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/mission_completion_scorer/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9014/health",
+      "ports": [
+        9014
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9014"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-mission_feature_adapter",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/mission_feature_adapter/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9013/health",
+      "ports": [
+        9013
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9013"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-motr_neural_kalman_tracker",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/motr_neural_kalman_tracker/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9023/health",
+      "ports": [
+        9023
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9023"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-multimodal_mamba_fusion",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/multimodal_mamba_fusion/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9026/health",
+      "ports": [
+        9026
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9026"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-siamese_mask2former_damage",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/siamese_mask2former_damage/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9021/health",
+      "ports": [
+        9021
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9021"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-supcon_meta_classifier",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/supcon_meta_classifier/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9027/health",
+      "ports": [
+        9027
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9027"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-synapse_rag_retriever",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/synapse_rag_retriever/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9028/health",
+      "ports": [
+        9028
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9028"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-threat_priority_random_forest",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/threat_priority_random_forest/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9032/health",
+      "ports": [
+        9032
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9032"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-trajectory_linear_predictor",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/trajectory_linear_predictor/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9011/health",
+      "ports": [
+        9011
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9011"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-xbd_damage_assessor",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/xbd_damage_assessor/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9016/health",
+      "ports": [
+        9016
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9016"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-weapon_strike_ga_service",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/weapon_strike_ga_service/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9052/health",
+      "ports": [
+        9052
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9052"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algorithm-weapon_attack_rl_service",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/algorithmrepo/services/weapon_attack_rl_service/app/main.py"
+      ],
+      "health": "http://127.0.0.1:9051/health",
+      "ports": [
+        9051
+      ],
+      "cwd": "{root}/app/algorithmrepo",
+      "env": {
+        "PORT": "9051"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "algolib",
+      "command": [
+        "{root}/runtime/algolib/algolib_server.exe",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8088",
+        "--registry",
+        "{root}/data/algolib/registry.json",
+        "--execution-log",
+        "{root}/data/algolib/executions.jsonl",
+        "--function-catalog",
+        "{root}/app/commander/config/operational_function_catalog.yaml"
+      ],
+      "health": "http://127.0.0.1:8088/health",
+      "ports": [
+        8088
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {
+        "ALGOLIB_LOCAL_SDK_ZIP": "{root}/sdk/algolib-local-windows-x64.zip"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "agent-tactical-intelligence",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "tactical_intelligence_agent.main"
+      ],
+      "health": "http://127.0.0.1:10200/health",
+      "ports": [
+        10200
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {
+        "TIA_PORT": "10200",
+        "TIA_NACOS_REGISTER": "1"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "agent-track-threat",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "uvicorn",
+        "track_threat_agent.app.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8102"
+      ],
+      "health": "http://127.0.0.1:8102/health",
+      "ports": [
+        8102
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {
+        "SERVICE_PORT": "8102",
+        "SERVICE_NAME": "A2A-Agent",
+        "AGENT_ROLE": "track_threat"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "agent-task-scheduling",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "task_scheduling_agent.main"
+      ],
+      "health": "http://127.0.0.1:10201/health",
+      "ports": [
+        10201
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {
+        "TASK_SCHEDULING_AGENT_PORT": "10201"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "agent-decision-planning",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "decision_planning_agent.main"
+      ],
+      "health": "http://127.0.0.1:10202/health",
+      "ports": [
+        10202
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {
+        "DECISION_PLANNING_AGENT_PORT": "10202"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "agent-compliance",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "compliance_authorization_agent.main"
+      ],
+      "health": "http://127.0.0.1:10203/health",
+      "ports": [
+        10203
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {
+        "COMPLIANCE_AUTHORIZATION_AGENT_PORT": "10203"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "agent-simulation-execution",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "execution_control_agent.main"
+      ],
+      "health": "http://127.0.0.1:10204/health",
+      "ports": [
+        10204
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {
+        "EXECUTION_CONTROL_AGENT_ROLE": "simulation_execution",
+        "SIMULATION_EXECUTION_AGENT_PORT": "10204"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "agent-closed-loop",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "closed_loop_agent.main"
+      ],
+      "health": "http://127.0.0.1:10205/health",
+      "ports": [
+        10205
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {
+        "CLOSED_LOOP_AGENT_PORT": "10205"
+      },
+      "timeout": 240
+    },
+    {
+      "name": "commander",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "{root}/app/commander/commander_agent/main.py",
+        "--mode",
+        "remote",
+        "--workflow",
+        "bpel",
+        "--serve-workflow-manager",
+        "--manager-host",
+        "127.0.0.1",
+        "--manager-port",
+        "8021",
+        "--state-dir",
+        "{root}/data/workflows"
+      ],
+      "health": "http://127.0.0.1:8021/health",
+      "ports": [
+        8021
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {},
+      "timeout": 240
+    },
+    {
+      "name": "amos",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "amos_platform.api.app_factory",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "5000"
+      ],
+      "health": "http://127.0.0.1:5000/api/v1/scenarios",
+      "ports": [
+        5000
+      ],
+      "cwd": "{root}/app/amos-platform",
+      "env": {},
+      "timeout": 240
+    },
+    {
+      "name": "gateway",
+      "command": [
+        "{python}",
+        "-X",
+        "utf8",
+        "-u",
+        "-B",
+        "-m",
+        "commander_gateway",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8030"
+      ],
+      "health": "http://127.0.0.1:8030/gateway/v1/ready",
+      "ports": [
+        8030
+      ],
+      "cwd": "{root}/app/commander",
+      "env": {},
+      "timeout": 240
+    }
+  ],
+  "limitations": [
+    "Windows 7 is not supported.",
+    "TIA perception mock mode is explicit; Qwen calls remain real.",
+    "Domain accuracy is not established by the synthetic reference models."
+  ]
+}

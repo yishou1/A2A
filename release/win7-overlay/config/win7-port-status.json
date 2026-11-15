@@ -1,0 +1,7 @@
+{
+  "status": "compatibility_candidate",
+  "target": "Windows 7 SP1 x64",
+  "windows7_execution_verified": false,
+  "verification_entry": "Verify-Win7.cmd",
+  "build_host_checks_passed": true
+}

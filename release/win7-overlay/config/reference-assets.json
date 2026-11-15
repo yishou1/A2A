@@ -1,0 +1,16 @@
+[
+  {
+    "path": "app/algorithmrepo/data/federated_fedavg/reference_client_data.csv",
+    "source_sha256": "7187bc42791e1f342aa8ea75ff7cf8f1f0b413d06a73b9bd1d1db639d65d5063",
+    "delivered_sha256": "0df6ebab040b76a09b6eb5ebb9cd2d91bb427051e65654de300e91b166500f1a",
+    "recorded_sha256": "0df6ebab040b76a09b6eb5ebb9cd2d91bb427051e65654de300e91b166500f1a",
+    "operation": "restore recorded newline representation"
+  },
+  {
+    "path": "app/algorithmrepo/models/federated_fedavg_reference_weights.json",
+    "source_sha256": "4681182a9ef443d8dd1aa07296a9832db61ce01434b0d09a70714969fe701dd1",
+    "delivered_sha256": "ff1bd9128fecdbbbe3821b8881399eb53cc655860283f902f72c00ba2e3f27b7",
+    "recorded_sha256": "ff1bd9128fecdbbbe3821b8881399eb53cc655860283f902f72c00ba2e3f27b7",
+    "operation": "restore recorded newline representation"
+  }
+]

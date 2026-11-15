@@ -1,0 +1,247 @@
+[
+  {
+    "algorithm_id": "battlefield_rtdetr_detector",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "closed_loop_decision_advisor",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "clustering_engine",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "compliance_authorization_core",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "compliance_risk_scorer_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "conditional_tabular_gan",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "conditional_tabular_gan_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "decision_plan_recommender_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "decision_planning_core",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "edl_evidential_verifier",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "edl_evidential_verifier_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "execution_control_planner",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "execution_rule_matcher",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "federated_fedavg_aggregator",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "graph_relation_reasoner",
+    "version": "2.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "graph_relation_reasoner_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "imagebind_multimodal_encoder",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "intent_gaussian_naive_bayes",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "intent_gaussian_naive_bayes_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "knowledge_semantic_comm",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "marl_a3c_coordinated_strike_onnx",
+    "version": "1.1.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "marl_coordinated_strike_service",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "marl_dqn_coordinated_strike_onnx",
+    "version": "1.1.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "marl_dynamic_router",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "marl_ppo_coordinated_strike_onnx",
+    "version": "1.1.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "marl_ppo_task_scheduler",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "marl_ppo_task_scheduler_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "mission_completion_scorer",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "mission_feature_adapter",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "motr_neural_kalman_tracker",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "multimodal_feature_fuser",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "multimodal_mamba_fusion",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "multimodal_mamba_fusion_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "onnx_text_classifier",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "siamese_mask2former_damage",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "supcon_meta_classifier",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "supcon_meta_classifier_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "synapse_rag_retriever",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "target_trend_predictor_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "target_type_classifier",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "threat_priority_random_forest",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "threat_priority_random_forest_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "track_state_updater",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "trajectory_linear_predictor",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "trajectory_predictor",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "weapon_attack_rl_onnx",
+    "version": "1.0.0",
+    "backend_type": "onnx"
+  },
+  {
+    "algorithm_id": "weapon_attack_rl_service",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "weapon_strike_ga_service",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  },
+  {
+    "algorithm_id": "xbd_damage_assessor",
+    "version": "1.0.0",
+    "backend_type": "python_http_service"
+  }
+]

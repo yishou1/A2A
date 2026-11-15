@@ -93,11 +93,11 @@ def test_trajectory_predictor_zero_fallback_across_all_object_types() -> None:
         assert {point["horizon_s"] for point in pred["predicted_path"]} == {10, 20, 30, 60}
 
 
-def test_algorithm_cards_use_track_threat_port_9022() -> None:
+def test_algorithm_cards_use_win7_track_threat_port_9038() -> None:
     for algorithm_id in TRACK_THREAT_CLASS_MAP:
         card_path = ROOT / "examples" / algorithm_id / ("2.0.0" if algorithm_id == "graph_relation_reasoner" else "1.0.0") / "algorithm_card.yaml"
         card = card_path.read_text(encoding="utf-8")
-        assert "127.0.0.1:9022" in card
+        assert "127.0.0.1:9038" in card
         assert "127.0.0.1:9020" not in card
         assert f"algorithm_class: {TRACK_THREAT_CLASS_MAP[algorithm_id][0]}" in card
         assert "KG+Transformer" not in card

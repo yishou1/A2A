@@ -1,0 +1,280 @@
+[
+  {
+    "path": "runtime/algolib/onnxruntime.dll",
+    "original_sha256": "4cb41e89b8bf30578e1dd95e9c40292d61974a4bfcd666409302c4f0c5aa8ce0",
+    "patched_sha256": "da5ed7cae568c48b062cdbe66ccfdc096a29f3a69acccfbcedb20f30d38e45e2",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-alderlake.dll",
+    "original_sha256": "afe0f4272145b31145eb8dd062a474f149557049f9351fe026daa9ebf4ff99d4",
+    "patched_sha256": "f2be676f3853a5a23efac1c94ef473d611fe6187f61913d803755385d432e0cb",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-cannonlake.dll",
+    "original_sha256": "dfa485d106f7b61ee06ead17a5917dfeacb601acd978f33a7454bfea29c0e1e7",
+    "patched_sha256": "150cb16ce9ab79854a557357a2194c7e79969982612250b9b7835768941ab168",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-cascadelake.dll",
+    "original_sha256": "c88bd0f1432848cd1cb170f03e02e8fe69f99af9e16cda8a47b816852a666a94",
+    "patched_sha256": "b57b85c582f9666b52778eb91164737cefe853658f22fc1e856561e3a7b60290",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-cooperlake.dll",
+    "original_sha256": "3fdad2b219762a9f6e25133e6a75834c8c93eda42d8dea1523a5032e373764bd",
+    "patched_sha256": "e54004936e3fbfff857104bc365fb34dac392418795ce4cfa4df357219c84922",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-haswell.dll",
+    "original_sha256": "28fdb5397fb515551e0335a7d4029425df8ddad467be5b8934b40e874518a7bf",
+    "patched_sha256": "5c7b028c60d5fd28d772d3f20fe7164e4e0417ca77fea367997dc2b7b57a4d7c",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-icelake.dll",
+    "original_sha256": "5a2f97337c0cb832400262493151d9e497a8c9e510d761931633dd39654b9453",
+    "patched_sha256": "0628260deb109956dda1a7f122aefda4e29553d51b96cb90ed8aa98a527049b4",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-ivybridge.dll",
+    "original_sha256": "e0343015d91b1b4beda63e5f80e3c82b4c74902ef0ae5a4cf7f79e22e4c76132",
+    "patched_sha256": "2a55cc7a385e092882a15a7a278b8e38a76018aa5930cd232bf084b7d3a139c5",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-piledriver.dll",
+    "original_sha256": "4840458460b4361619365fd35fcd468f0f3c999dd7d6381e4d36c06ba8643f98",
+    "patched_sha256": "70c0f05e8d13ef60fd573a75d56ed99674ff54f75105376cfa14be4b429b22de",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-sandybridge.dll",
+    "original_sha256": "58788a31401ad59cd98e837e5148c902099f0758cdbe4286ca72d0a2caeed90e",
+    "patched_sha256": "1bc607948b2848027350b3062b745688c7958401cef53fa9e7a0ca503b35d00a",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-sapphirerapids.dll",
+    "original_sha256": "c3cbc2648bd18d32dfca4120963b7575132e23406e93456ca2fe5b92b49c433c",
+    "patched_sha256": "5d4a5dfaf107e025c6f42569fc3e85b7ced691934ac454d43a4f41d5a5f71342",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-skylakex.dll",
+    "original_sha256": "57aeba9d74e5f98faae322977573e369ecba3d9c81cfe53ed44224bc04d1ddd0",
+    "patched_sha256": "72ce2270b36b39850d8173c61f0a370d735d376f1ad350fc728e9e18174452a6",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-sse42.dll",
+    "original_sha256": "52fa61a90382c9d7b9fb16aa6dcb67e9340bc2f32a1692730076cbbac67f3cec",
+    "patched_sha256": "f30162c085ce12fe1ae210dde1ff240f28206faf9dae613205dfb191c73377e7",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-x64.dll",
+    "original_sha256": "7a10c86ec7a6d0bccd42cbd85512e2bcc8f781cf8691d5df84338bfdadeb37d0",
+    "patched_sha256": "b70ff3536c803698263b7b1df19f685e3e2a4bbe73d3e4bcc94f7a7220a61bc3",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/ggml-cpu-zen4.dll",
+    "original_sha256": "27e852dd03dc16cf58a56f31530de25dd829149d55ad2de661976633de48efb4",
+    "patched_sha256": "8b195210672232a78382ed837b242e108d1e4a3a4c2911320758b480575c0b0b",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/libllama-common.dll",
+    "original_sha256": "0a06b1542712615b1ca2ffe83e0e4a127d2ffdb9a7af8495c05c429b442c845f",
+    "patched_sha256": "d29ea289883b43c89915f234edefe6afe7980dce9d54177e9d597420e691b2b3",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/ollama/lib/ollama/libllama-server-impl.dll",
+    "original_sha256": "597a785f1a666870bc4d380241a140ea65ccd8793e464953f229b1fdc78a8206",
+    "patched_sha256": "196c445ca6da29ff3fc5e71c60e0cb2b27bafa3c1535cd13a75c39ea47587412",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/python/Lib/site-packages/jiter/jiter.cp311-win_amd64.pyd",
+    "original_sha256": "6134863e4f18bda6aac71265ec5be91ec39df992a5d2c48ea7ef1f7cb70a5108",
+    "patched_sha256": "1d49f98d5893cedadb235e36b5ff74538746d498a85ee2aa0f90d6fee7397e6b",
+    "redirected_import_modules": {
+      "bcryptprimitives.dll": "a2aw7.dll",
+      "api-ms-win-core-synch-l1-2-0.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/python/Lib/site-packages/onnxruntime/capi/onnxruntime.dll",
+    "original_sha256": "2f92a249542d4d91302807cd2a873a91d89f712de87a029e9a7f755e21355952",
+    "patched_sha256": "4aedcb07b28a4538d00e563f49622687a1573f4042eea3fc61937e1f327335a8",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/python/Lib/site-packages/onnxruntime/capi/onnxruntime_pybind11_state.pyd",
+    "original_sha256": "83f4061d6bc01514f39a430bd61e8ffd9000487121553899924c343e723c14bb",
+    "patched_sha256": "567dc4dd2435263b8e1e07909426cbd9013d9c36570bae6e158d8b8ba49f2760",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/python/Lib/site-packages/pydantic_core/_pydantic_core.cp311-win_amd64.pyd",
+    "original_sha256": "d4c06d29c37daf590650a68d3936d6270d7d16b7f653a5464873a667fe00efb1",
+    "patched_sha256": "d00ca637482f62801d99692b46ad9ec9dc758131cfc6b503a27af0d59468d154",
+    "redirected_import_modules": {
+      "api-ms-win-core-synch-l1-2-0.dll": "a2aw7.dll",
+      "bcryptprimitives.dll": "a2aw7.dll",
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/python/Lib/site-packages/rpds/rpds.cp311-win_amd64.pyd",
+    "original_sha256": "066b02fca56ae55e5f91feffb071db97f3de6cb4cd2828931ff49d414309a862",
+    "patched_sha256": "984d987041e4aafcfaa8f02676f1cb79a0bfb3f2dccfce34d6c0c069ff692617",
+    "redirected_import_modules": {
+      "api-ms-win-core-synch-l1-2-0.dll": "a2aw7.dll",
+      "bcryptprimitives.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/python/Lib/site-packages/safetensors/_safetensors_rust.pyd",
+    "original_sha256": "4cb45b0e12a81dba2341a8dbf575537e789e9268870953eb449c919f442da6ac",
+    "patched_sha256": "b05c02e5f406499f738bc03006811627a7c85dd40fbc1ce8269562b54f4b2d73",
+    "redirected_import_modules": {
+      "api-ms-win-core-synch-l1-2-0.dll": "a2aw7.dll",
+      "bcryptprimitives.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/python/Lib/site-packages/tokenizers/tokenizers.pyd",
+    "original_sha256": "4ccc571ee71aef83f4a7f362213cad04e309fc8c679b7c4119509d26313fdbf6",
+    "patched_sha256": "13dd2307e3f1267a5695609d21de5edc606643e476f7a6e0482407469e91efd9",
+    "redirected_import_modules": {
+      "bcryptprimitives.dll": "a2aw7.dll",
+      "api-ms-win-core-synch-l1-2-0.dll": "a2aw7.dll",
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/python/Lib/site-packages/torch/lib/torch_cpu.dll",
+    "original_sha256": "54e7d84129b1f8e09282feb2d53c591ff5e32f17e351b31017919fafc058e15b",
+    "patched_sha256": "fb30e32849773f4c626f8841b14f9ce083cd9998ebe2aac205abdf2e29b19495",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "sdk/local-onnx/onnxruntime.dll",
+    "original_sha256": "4cb41e89b8bf30578e1dd95e9c40292d61974a4bfcd666409302c4f0c5aa8ce0",
+    "patched_sha256": "da5ed7cae568c48b062cdbe66ccfdc096a29f3a69acccfbcedb20f30d38e45e2",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    }
+  },
+  {
+    "path": "runtime/python/Lib/site-packages/pyarrow/arrow.dll",
+    "original_sha256": "29da1730509cea0f4e4b7319b987d5a95fcd65c20b328330bc861d2f35e3cfe9",
+    "patched_sha256": "6d25af5d0ecbdcb4ae0f6031bb2c6f74d6cab5382acb03e1efd022ec5c64b210",
+    "redirected_import_modules": {
+      "bcrypt.dll": "a2abc.dll"
+    },
+    "reason": "BCryptHash is unavailable on Windows 7; private bridge uses CreateHash/HashData/FinishHash/DestroyHash."
+  },
+  {
+    "path": "runtime/llama-win7-x64/ggml-cpu-x64.dll",
+    "original_sha256": "7a10c86ec7a6d0bccd42cbd85512e2bcc8f781cf8691d5df84338bfdadeb37d0",
+    "patched_sha256": "b70ff3536c803698263b7b1df19f685e3e2a4bbe73d3e4bcc94f7a7220a61bc3",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    },
+    "source_copy": "runtime/ollama/lib/ollama/ggml-cpu-x64.dll"
+  },
+  {
+    "path": "runtime/llama-win7-x64/libllama-common.dll",
+    "original_sha256": "0a06b1542712615b1ca2ffe83e0e4a127d2ffdb9a7af8495c05c429b442c845f",
+    "patched_sha256": "d29ea289883b43c89915f234edefe6afe7980dce9d54177e9d597420e691b2b3",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    },
+    "source_copy": "runtime/ollama/lib/ollama/libllama-common.dll"
+  },
+  {
+    "path": "runtime/llama-win7-x64/libllama-server-impl.dll",
+    "original_sha256": "597a785f1a666870bc4d380241a140ea65ccd8793e464953f229b1fdc78a8206",
+    "patched_sha256": "196c445ca6da29ff3fc5e71c60e0cb2b27bafa3c1535cd13a75c39ea47587412",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    },
+    "source_copy": "runtime/ollama/lib/ollama/libllama-server-impl.dll"
+  },
+  {
+    "path": "runtime/llama-win7-avx2/ggml-cpu-haswell.dll",
+    "original_sha256": "28fdb5397fb515551e0335a7d4029425df8ddad467be5b8934b40e874518a7bf",
+    "patched_sha256": "5c7b028c60d5fd28d772d3f20fe7164e4e0417ca77fea367997dc2b7b57a4d7c",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    },
+    "source_copy": "runtime/ollama/lib/ollama/ggml-cpu-haswell.dll"
+  },
+  {
+    "path": "runtime/llama-win7-avx2/libllama-common.dll",
+    "original_sha256": "0a06b1542712615b1ca2ffe83e0e4a127d2ffdb9a7af8495c05c429b442c845f",
+    "patched_sha256": "d29ea289883b43c89915f234edefe6afe7980dce9d54177e9d597420e691b2b3",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    },
+    "source_copy": "runtime/ollama/lib/ollama/libllama-common.dll"
+  },
+  {
+    "path": "runtime/llama-win7-avx2/libllama-server-impl.dll",
+    "original_sha256": "597a785f1a666870bc4d380241a140ea65ccd8793e464953f229b1fdc78a8206",
+    "patched_sha256": "196c445ca6da29ff3fc5e71c60e0cb2b27bafa3c1535cd13a75c39ea47587412",
+    "redirected_import_modules": {
+      "kernel32.dll": "a2aw7.dll"
+    },
+    "source_copy": "runtime/ollama/lib/ollama/libllama-server-impl.dll"
+  }
+]
