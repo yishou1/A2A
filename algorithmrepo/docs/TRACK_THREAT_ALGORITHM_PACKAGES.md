@@ -29,7 +29,7 @@ python services/track_threat_algorithms/app/main.py
 Service health:
 
 ```text
-GET http://127.0.0.1:9038/health
+GET http://127.0.0.1:9022/health
 ```
 
 Each mounted algorithm also exposes:

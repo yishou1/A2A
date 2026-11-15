@@ -14,21 +14,16 @@ modalities:
 capabilities:
   - rule_table_matching
   - authorization_checking
-  - composed_risk_calibration
+  - logistic_risk_calibration
   - synapserag_rule_evidence
-
-operational_functions:
-  - {function_id: KC-21, function_code: verify_rules_of_engagement, function_name: Verify Rules of Engagement (ROE), role: primary, coverage_level: full}
 
 agent_card:
   summary: >
-    Compliance orchestrator that composes authoritative rule matching, SynapseRAG
-    evidence, and an independent risk-calibration algorithm.
+    Compliance core with authoritative rule matching, SynapseRAG evidence, and ONNX calibration.
   when_to_use:
     - Candidate plans must be checked against rule tables, authorization state, and constraints.
   when_not_to_use:
     - Candidate plans have not been generated yet.
-    - Only a scalar compliance-risk probability is required.
   input_description: >
     A structured AgentRequest-like object containing candidate_plans and authorization.
   output_description: >
@@ -39,9 +34,9 @@ machine_spec:
   output_schema_ref: output.schema.json
   runtime:
     backend_type: python_http_service
-    endpoint: http://127.0.0.1:9037/predict
-    health_endpoint: http://127.0.0.1:9037/health
-    metadata_endpoint: http://127.0.0.1:9037/metadata
+    endpoint: http://127.0.0.1:9021/predict
+    health_endpoint: http://127.0.0.1:9021/health
+    metadata_endpoint: http://127.0.0.1:9021/metadata
     timeout_ms: 65000
 
 constraints:
@@ -55,6 +50,14 @@ performance:
   latency_ms_p95: 150
   primary_metric: compliance_decision_success
   primary_score: 0.9
+
+model_profile:
+  parameter_count: 7
+  parameter_count_text: "local ONNX logistic calibration only; rule matching and external evidence components are excluded"
+  flops: 13
+  flops_text: "lower bound per [1, 6] calibration pass; end-to-end composite-service FLOPs are input dependent"
+  flops_input_shape: [1, 6]
+  precision: fp32
 
 safety:
   risk_level: high

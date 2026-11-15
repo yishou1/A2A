@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from agent.inference.registry import get_detector, get_device, get_odconv_refiner
+from agent.inference.registry import inference_guard, get_detector, get_device, get_odconv_refiner
 from agent.inference.utils import bbox_iou, decode_image_from_frame
 
 
@@ -27,10 +27,11 @@ def detect_objects(frames: list[dict[str, Any]], config: dict[str, Any]) -> list
         if img is None:
             raise ValueError("Unable to decode the input image; check its data or reachable URL")
 
-        results = model.predict(
-            source=img[..., ::-1].copy(), conf=conf_thr, verbose=False, device=dev_arg, imgsz=imgsz,
-            half=half, max_det=max_det,
-        )
+        with inference_guard("detector", config):
+            results = model.predict(
+                source=img[..., ::-1].copy(), conf=conf_thr, verbose=False, device=dev_arg, imgsz=imgsz,
+                half=half, max_det=max_det,
+            )
         if not results:
             continue
         r0 = results[0]
@@ -54,7 +55,8 @@ def detect_objects(frames: list[dict[str, Any]], config: dict[str, Any]) -> list
         if odconv is None:
             dets = [{**det, "odconv_refined": False} for det in dets]
         else:
-            dets = odconv.refine_detections(img, dets, device=device, crop_size=crop_size)
+            with inference_guard("odconv", config):
+                dets = odconv.refine_detections(img, dets, device=device, crop_size=crop_size)
         # RT-DETR queries can assign different labels to the same physical box.
         kept: list[dict[str, Any]] = []
         iou_threshold = float(config.get("detection_nms_iou", 0.7))

@@ -92,9 +92,9 @@ resource_requirements:
 
 model_profile:
   parameter_count: 0
-  parameter_count_text: constant_logit_contract_fixture
+  parameter_count_text: "not_applicable: ONNX constant-logit contract fixture with no learned weights"
   flops: 0
-  flops_text: constant_output
+  flops_text: "not_applicable: constant-output fixture; tokenization work is outside the ONNX graph"
   flops_input_shape: [1, 256]
   model_size_mb: 0
   precision: fp32

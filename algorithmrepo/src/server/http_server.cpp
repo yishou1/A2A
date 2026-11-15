@@ -6,6 +6,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -348,6 +349,7 @@ class AlgolibHttpServer::Impl {
 public:
     explicit Impl(HttpServerConfig config)
         : config_(NormalizeConfig(std::move(config))), registry_(config_.registry_path) {
+        ConfigureServerConcurrency();
         RegisterRoutes();
     }
 
@@ -393,8 +395,19 @@ public:
     }
 
 private:
+    void ConfigureServerConcurrency() {
+        if (config_.worker_threads == 0) {
+            return;
+        }
+        const std::size_t worker_threads = config_.worker_threads;
+        const std::size_t max_queued_requests = config_.max_queued_requests;
+        server_.new_task_queue = [worker_threads, max_queued_requests]() {
+            return new httplib::ThreadPool(worker_threads, max_queued_requests);
+        };
+    }
+
     Status ReloadRegistry() {
-        std::lock_guard<std::mutex> lock(mutex_);
+        // Registry 内部以短暂写锁替换快照；启动/显式重载无需阻塞在线推理。
         return registry_.Reload();
     }
 
@@ -428,12 +441,15 @@ private:
                 {"operational_function_catalog_path",
                  config_.operational_function_catalog_path.generic_string()},
                 {"runner_cache_size", runner_cache_.Size()},
+                {"worker_threads", config_.worker_threads},
+                {"max_queued_requests", config_.max_queued_requests},
             };
             WriteJson(&response, 200, payload);
         });
 
         server_.Post("/reload", [this](const httplib::Request&, httplib::Response& response) {
-            std::lock_guard<std::mutex> lock(mutex_);
+            // 仅管理写操作彼此串行；/run 使用 Registry/Runner 的独立并发控制。
+            std::lock_guard<std::mutex> lock(admin_mutex_);
             const Status status = ReloadRegistryLocked();
             if (!status.ok()) {
                 WriteJson(&response, HttpStatusForStatus(status), ErrorPayload(status));
@@ -456,14 +472,7 @@ private:
         //   max_cpu_cores (int)    筛选 min_cpu_cores <= max_cpu_cores 的模型
         server_.Get("/algorithms", [this](const httplib::Request& request,
                                            httplib::Response& response) {
-            std::lock_guard<std::mutex> lock(mutex_);
-            const Status reload_status = ReloadRegistryLocked();
-            if (!reload_status.ok()) {
-                WriteJson(&response, HttpStatusForStatus(reload_status),
-                          ErrorPayload(reload_status));
-                return;
-            }
-
+            // 查询直接读取 Registry 的共享快照，不再为每个请求读取 registry.json。
             const AlgorithmQueryFilter filter = ParseQueryFilter(request);
 
             json algorithms = json::array();
@@ -531,7 +540,7 @@ private:
                     return;
                 }
 
-                std::lock_guard<std::mutex> lock(mutex_);
+                std::lock_guard<std::mutex> lock(admin_mutex_);
                 const Status reload_status = ReloadRegistryLocked();
                 if (!reload_status.ok()) {
                     WriteJson(&response, HttpStatusForStatus(reload_status),
@@ -603,7 +612,7 @@ private:
                             {"message","Independent model export requires an ONNX package."}}); return;
                     }
                     auto entry = [this,&key]() {
-                        std::lock_guard<std::mutex> lock(mutex_);
+                        std::lock_guard<std::mutex> lock(admin_mutex_);
                         auto status = ReloadRegistryLocked();
                         if (!status.ok()) return Result<AlgorithmEntry>(status);
                         return registry_.Get(key.value());
@@ -656,14 +665,6 @@ private:
                     return;
                 }
 
-                std::lock_guard<std::mutex> lock(mutex_);
-                const Status reload_status = ReloadRegistryLocked();
-                if (!reload_status.ok()) {
-                    WriteJson(&response, HttpStatusForStatus(reload_status),
-                              ErrorPayload(reload_status));
-                    return;
-                }
-
                 auto entry_result = registry_.Get(key_result.value());
                 if (!entry_result.ok()) {
                     WriteJson(&response, HttpStatusForStatus(entry_result.status()),
@@ -696,27 +697,13 @@ private:
                     return;
                 }
 
-                // 中文注释：以二进制流形式发送文件内容。
-                std::ifstream file_stream(target_file,
-                                          std::ios::in | std::ios::binary);
-                if (!file_stream.is_open()) {
-                    const Status status = Status::Error(
-                        ErrorCode::kIoError,
-                        "Cannot open file for reading: " + relative_path_str);
-                    WriteJson(&response, 500, ErrorPayload(status));
-                    return;
-                }
-                std::string file_content(
-                    (std::istreambuf_iterator<char>(file_stream)),
-                    std::istreambuf_iterator<char>());
-
+                // 让 httplib 延迟以文件 Provider 发送，避免模型全量读入内存。
                 response.status = 200;
                 response.set_header("Cache-Control", "no-store");
                 response.set_header("Content-Disposition",
                                     "attachment; filename=\"" +
                                         target_file.filename().string() + "\"");
-                response.set_content(file_content,
-                                     "application/octet-stream");
+                response.set_file_content(target_file.string(), "application/octet-stream");
             });
 
         server_.Get(R"(/algorithms/([^/]+)/([^/]+)/([^/]+))",
@@ -725,14 +712,6 @@ private:
                         if (!key_result.ok()) {
                             WriteJson(&response, HttpStatusForStatus(key_result.status()),
                                       ErrorPayload(key_result.status()));
-                            return;
-                        }
-
-                        std::lock_guard<std::mutex> lock(mutex_);
-                        const Status reload_status = ReloadRegistryLocked();
-                        if (!reload_status.ok()) {
-                            WriteJson(&response, HttpStatusForStatus(reload_status),
-                                      ErrorPayload(reload_status));
                             return;
                         }
 
@@ -766,7 +745,7 @@ private:
                              return;
                          }
 
-                         std::lock_guard<std::mutex> lock(mutex_);
+                         std::lock_guard<std::mutex> lock(admin_mutex_);
                          const Status reload_status = ReloadRegistryLocked();
                          if (!reload_status.ok()) {
                              WriteJson(&response, HttpStatusForStatus(reload_status),
@@ -804,7 +783,7 @@ private:
                                return;
                            }
 
-                           std::lock_guard<std::mutex> lock(mutex_);
+                           std::lock_guard<std::mutex> lock(admin_mutex_);
                            const Status reload_status = ReloadRegistryLocked();
                            if (!reload_status.ok()) {
                                WriteJson(&response, HttpStatusForStatus(reload_status),
@@ -848,7 +827,7 @@ private:
                              return;
                          }
 
-                         std::lock_guard<std::mutex> lock(mutex_);
+                         std::lock_guard<std::mutex> lock(admin_mutex_);
                          const Status reload_status = ReloadRegistryLocked();
                          if (!reload_status.ok()) {
                              WriteJson(&response, HttpStatusForStatus(reload_status),
@@ -869,7 +848,7 @@ private:
         // 中文注释：DELETE /algorithms/{id}/{version}/{backend}/deployments/{deploy_id}
         // 从指定算法删除一条部署记录。
         server_.Delete(
-            R"(/algorithms/([^/]+)/([^/]+)/([^/]+)/deployments/(.+))",
+            R"(/algorithms/([^/]+)/([^/]+)/([^/]+)/deployments/([^/]+))",
             [this](const httplib::Request& request, httplib::Response& response) {
                 if (request.matches.size() < 5) {
                     const Status status =
@@ -886,7 +865,7 @@ private:
                 }
                 const std::string deploy_id = request.matches[4].str();
 
-                std::lock_guard<std::mutex> lock(mutex_);
+                std::lock_guard<std::mutex> lock(admin_mutex_);
                 const Status reload_status = ReloadRegistryLocked();
                 if (!reload_status.ok()) {
                     WriteJson(&response, HttpStatusForStatus(reload_status),
@@ -909,7 +888,7 @@ private:
         //         "updated_at": "2024-01-01T00:00:00Z" }
         // 更新指定部署记录的状态。
         server_.Patch(
-            R"(/algorithms/([^/]+)/([^/]+)/([^/]+)/deployments/(.+)/status)",
+            R"(/algorithms/([^/]+)/([^/]+)/([^/]+)/deployments/([^/]+)/status)",
             [this](const httplib::Request& request, httplib::Response& response) {
                 if (request.matches.size() < 5) {
                     const Status status =
@@ -950,7 +929,7 @@ private:
                 const std::string status_message = body.value("status_message", std::string());
                 const std::string updated_at = body.value("updated_at", std::string());
 
-                std::lock_guard<std::mutex> lock(mutex_);
+                std::lock_guard<std::mutex> lock(admin_mutex_);
                 const Status reload_status = ReloadRegistryLocked();
                 if (!reload_status.ok()) {
                     WriteJson(&response, HttpStatusForStatus(reload_status),
@@ -985,18 +964,8 @@ private:
                 return;
             }
 
-            // 中文注释：registry 访问和 runner 分派均在 mutex 保护下进行，保证线程安全。
-            // PythonHttpRunnerPool 内部的 Checkout/Return 使用自己的独立锁，不会与此 mutex 嵌套。
-            // 注意：持锁期间 coordinator.Run() 可能阻塞（Python 网络 I/O），属于预期行为；
-            // 真正的并发推理扩展点在 Runner 层（连接池），而非 Server 层的 mutex 粒度。
-            std::lock_guard<std::mutex> lock(mutex_);
-            const Status reload_status = ReloadRegistryLocked();
-            if (!reload_status.ok()) {
-                WriteJson(&response, HttpStatusForStatus(reload_status),
-                          ErrorPayload(reload_status));
-                return;
-            }
-
+            // 在线请求不获取管理锁：Registry 返回值快照，Runner Cache 对同 key 使用
+            // single-flight，Python RunnerPool 在 Run 内以容量上限并发执行。
             ExecutionCoordinator coordinator(registry_, config_.execution_log_path, &runner_cache_);
             const AlgorithmResult run_result = coordinator.Run(request_result.value());
             const json payload = ToJson(run_result);
@@ -1038,7 +1007,6 @@ private:
                 }
 
                 const std::string trace_id = request.matches[1].str();
-                std::lock_guard<std::mutex> lock(mutex_);
                 ExecutionLogger logger(config_.execution_log_path);
                 auto events_result = logger.ReadFunctionExecutions(trace_id);
                 if (!events_result.ok()) {
@@ -1110,13 +1078,8 @@ private:
                 }
             }
 
-            std::lock_guard<std::mutex> lock(mutex_);
-            const Status reload_status = ReloadRegistryLocked();
-            if (!reload_status.ok()) {
-                WriteJson(&response, HttpStatusForStatus(reload_status),
-                          ErrorPayload(reload_status));
-                return;
-            }
+            // /load 可能下载模型包或初始化大模型，不能占用管理锁；Registry / Cache
+            // 自身保证并发安全，同 key 初始化由 RunnerCache 合并。
 
             // 中文注释：默认 factory 使用全局默认 pool_size；
             // 若请求中指定了 pool_size，ModelLoader 内部会临时覆盖 factory 参数。
@@ -1170,14 +1133,7 @@ private:
                 return;
             }
 
-            std::lock_guard<std::mutex> lock(mutex_);
-            const Status reload_status = ReloadRegistryLocked();
-            if (!reload_status.ok()) {
-                WriteJson(&response, HttpStatusForStatus(reload_status),
-                          ErrorPayload(reload_status));
-                return;
-            }
-
+            // Unload 自身进入 runner 的 draining 状态；不阻塞其他算法的在线推理。
             const RuntimeFactory factory;
             ModelLoader loader(registry_, runner_cache_, factory);
             const ModelLoadRequest unload_req{
@@ -1222,7 +1178,7 @@ private:
                 return;
             }
 
-            std::lock_guard<std::mutex> lock(mutex_);
+            std::lock_guard<std::mutex> lock(admin_mutex_);
             const Status reload_status = ReloadRegistryLocked();
             if (!reload_status.ok()) {
                 WriteJson(&response, HttpStatusForStatus(reload_status),
@@ -1245,7 +1201,8 @@ private:
     AlgorithmRegistry registry_;
     RuntimeRunnerCache runner_cache_;
     httplib::Server server_;
-    mutable std::mutex mutex_;
+    // 只保护写型管理操作；在线推理依赖 Registry/Cache/Runner 各自的并发协议。
+    mutable std::mutex admin_mutex_;
     Status startup_error_ = Status::Ok();
 };
 

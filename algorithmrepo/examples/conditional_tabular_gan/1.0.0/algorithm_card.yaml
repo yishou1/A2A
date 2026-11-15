@@ -68,9 +68,10 @@ resource_requirements:
 
 model_profile:
   parameter_count: 1605
-  parameter_count_text: trained_generator_parameters
-  flops: 0
-  flops_text: batch_and_architecture_dependent
+  parameter_count_text: "1,605 trained generator parameters from the persisted conditional MLP artifact"
+  flops: 3072
+  flops_text: "3,072 dense-operation FLOPs per generated sample for noise=[1,8] and condition=[1,3]; activation costs excluded; scales linearly with sample_count"
+  flops_input_shape: [1, 11]
   precision: fp32
 
 provenance:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and evaluate the reproducible M03 Kalman trajectory reference set."""
+"""Generate and evaluate the reproducible M03 linear-trajectory reference set."""
 from __future__ import annotations
 
 import argparse
@@ -21,8 +21,12 @@ from a2a_algorithms_common.motion_prediction import predict_single_track  # noqa
 DATASET_SEED = 20260816
 
 
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def normalized_text_sha256(path: Path) -> str:
-    text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -88,7 +92,7 @@ def evaluate(records: list[dict]) -> dict:
     velocity_errors: list[float] = []
     by_motion: dict[str, list[float]] = {}
     for record in records:
-        result = predict_single_track(record["track"], profile="medium")
+        result = predict_single_track(record["track"])
         if not result.get("ok"):
             raise ValueError(f"prediction failed for {record['case_id']}: {result}")
         expected = record["expected"]
@@ -136,7 +140,7 @@ def build(dataset_path: Path, metadata_path: Path, count: int) -> dict:
     metadata = {
         "model_id": "trajectory_linear_predictor",
         "model_version": "1.0.0",
-        "model_family": "filterpy_constant_velocity_kalman_with_sklearn_initialization",
+        "model_family": "per_request_ordinary_least_squares_2d",
         "training_required": False,
         "fitted_parameters_per_request": ["x_slope", "x_intercept", "y_slope", "y_intercept"],
         "implementation_path": str(implementation_path.relative_to(ROOT)).replace("\\", "/"),
@@ -145,7 +149,7 @@ def build(dataset_path: Path, metadata_path: Path, count: int) -> dict:
         "evaluation_script_sha256": normalized_text_sha256(script_path),
         "evaluation_dataset": {
             "path": str(dataset_path.relative_to(ROOT)).replace("\\", "/"),
-            "sha256": normalized_text_sha256(dataset_path),
+            "sha256": sha256(dataset_path),
             "source": "deterministic_synthetic_motion_generator",
             "seed": DATASET_SEED,
             "row_count": len(records),
@@ -154,12 +158,7 @@ def build(dataset_path: Path, metadata_path: Path, count: int) -> dict:
             "limitation": "Synthetic kinematics only; not an operational sensor-track benchmark.",
         },
         "evaluation": evaluation,
-        "profiles": {
-            "low": "scikit-learn LinearRegression",
-            "medium": "FilterPy constant-velocity Kalman filter",
-            "high": "FilterPy Kalman filter with lower process and measurement noise",
-        },
-        "runtime": {"language": "python", "external_ml_dependencies": ["numpy", "scikit-learn", "filterpy"]},
+        "runtime": {"language": "python", "external_ml_dependencies": []},
     }
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
     metadata_path.write_text(

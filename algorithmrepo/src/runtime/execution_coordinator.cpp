@@ -210,7 +210,8 @@ AlgorithmResult ExecutionCoordinator::Run(const AlgorithmRequest& request) {
                           "Algorithm is not active: " + key.ToUniqueString())));
     }
 
-    auto input_status = registry_.ValidateInputPayload(key, effective_request.inputs);
+    // entry 是当前请求取得的值快照；在途请求不应因并发 /reload 改变其校验契约。
+    auto input_status = registry_.ValidateInputPayload(entry, effective_request.inputs);
     if (!input_status.ok()) {
         return finalize(BuildFailureResult(effective_request, input_status));
     }
@@ -258,7 +259,7 @@ AlgorithmResult ExecutionCoordinator::Run(const AlgorithmRequest& request) {
         return finalize(std::move(result));
     }
 
-    auto output_status = registry_.ValidateOutputPayload(key, result.outputs);
+    auto output_status = registry_.ValidateOutputPayload(entry, result.outputs);
     if (!output_status.ok()) {
         return finalize(BuildFailureResult(effective_request, output_status, result.usage));
     }
