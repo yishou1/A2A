@@ -16,11 +16,6 @@ capabilities:
   - trajectory_extrapolation
   - velocity_estimation
 
-operational_functions:
-  - {function_id: KC-19, function_code: maintain_track, function_name: Maintain Track, role: primary, coverage_level: partial}
-  - {function_id: KC-18, function_code: determine_time_available, function_name: Determine Time Available, role: supporting, coverage_level: partial}
-  - {function_id: KC-24, function_code: track_weapon, function_name: Track Weapon, role: supporting, coverage_level: partial}
-
 agent_card:
   summary: >
     Deterministic per-request ordinary least-squares regression for estimating
@@ -72,10 +67,10 @@ resource_requirements:
   disk_mb: 5
 
 model_profile:
-  parameter_count: 4
-  parameter_count_text: four_ols_coefficients_fitted_per_request
+  parameter_count: 0
+  parameter_count_text: "not_applicable: four OLS coefficients are fitted per request, not persisted learned parameters"
   flops: 0
-  flops_text: linear_in_history_points
+  flops_text: "not_applicable: least-squares fitting and extrapolation scale with history-point count"
   precision: fp64
 
 provenance:

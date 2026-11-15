@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -29,6 +31,7 @@ public:
 
 private:
     std::filesystem::path log_path_;
+    std::shared_ptr<std::mutex> state_;
 };
 
 }  // namespace algolib

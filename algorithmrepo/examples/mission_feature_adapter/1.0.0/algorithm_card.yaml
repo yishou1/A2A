@@ -14,9 +14,6 @@ modalities:
 capabilities:
   - mission_feature_adapter
 
-operational_functions:
-  - {function_id: KC-04, function_code: define_target_threat, function_name: Define Target/Threat, role: primary, coverage_level: partial}
-
 agent_card:
   summary: >
     Mission Feature Adapter packaged for the A2A algorithm library.
@@ -50,6 +47,13 @@ performance:
   latency_ms_p95: 100
   primary_metric: schema_compliance
   primary_score: 1.0
+
+model_profile:
+  parameter_count: 0
+  parameter_count_text: "not_applicable: deterministic schema and feature adapter with no persisted learned weights"
+  flops: 0
+  flops_text: "not_applicable: serialization and feature mapping scale with supplied payload size"
+  precision: deterministic_rules
 
 safety:
   risk_level: low

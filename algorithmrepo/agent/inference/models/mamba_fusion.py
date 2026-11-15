@@ -72,7 +72,7 @@ class MultimodalMambaBlock(nn.Module):
         keys = list(embeddings)
         vecs = [self._prepare_vector(embeddings[key], device) for key in keys]
         seq = torch.stack(vecs, dim=0).unsqueeze(0)  # (1, L, D)
-        self.to(device)
+        # 设备迁移仅在 registry 初始化阶段完成；推理时不修改共享模型状态。
         fused_seq = self.forward(seq)[0]
         global_vec = F.normalize(fused_seq.mean(dim=0), dim=0)
         key_to_index = {key: index for index, key in enumerate(keys)}

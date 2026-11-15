@@ -15,10 +15,6 @@ capabilities:
   - target_trend_scoring
   - fixed_window_sequence_inference
 
-operational_functions:
-  - {function_id: KC-19, function_code: maintain_track, function_name: Maintain Track, role: primary, coverage_level: partial}
-  - {function_id: KC-18, function_code: determine_time_available, function_name: Determine Time Available, role: supporting, coverage_level: partial}
-
 agent_card:
   summary: >
     Score a target trend from a fixed twelve-step sequence with the trained
@@ -82,9 +78,9 @@ resource_requirements:
 
 model_profile:
   parameter_count: 1425
-  parameter_count_text: 1.4K trained LSTM and regression-head parameters
-  flops: 0
-  flops_text: not yet profiled
+  parameter_count_text: "1,425 trained LSTM and regression-head parameters from model.onnx"
+  flops: 31328
+  flops_text: "31,328 equivalent-PyTorch reconstruction profiler lower-bound FLOPs per [1,12,4] sequence; this is not a direct ONNX Runtime profile, and sigmoid/tanh costs are excluded"
   flops_input_shape: [1, 12, 4]
   model_size_mb: 1
   precision: fp32

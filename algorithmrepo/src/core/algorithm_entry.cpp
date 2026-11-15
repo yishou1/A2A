@@ -177,10 +177,6 @@ nlohmann::json ToAgentViewJson(const AlgorithmEntry& entry) {
     nlohmann::json agent_view;
     agent_view["algorithm_id"] = entry.key.algorithm_id;
     agent_view["version"] = entry.key.version;
-    // 管理界面必须区分注册表实际生命周期与算法卡声明状态。
-    // 保留 agent_view 的扁平结构，避免列表页为获取状态逐条请求详情。
-    agent_view["registry_status"] = ToString(entry.status);
-    agent_view["card_status"] = ToString(entry.card.status);
     // 中文注释：display_name 供 Agent 生成自然语言描述时使用，比 algorithm_id 更易读。
     agent_view["display_name"] = entry.card.display_name;
     agent_view["backend_type"] = ToString(entry.key.backend_type);
@@ -195,20 +191,22 @@ nlohmann::json ToAgentViewJson(const AlgorithmEntry& entry) {
 
     // 中文注释：examples 让 Agent 能通过具体的输入/输出样例判断此算法是否符合当前场景。
     nlohmann::json examples_json = nlohmann::json::array();
-    for (const auto& ex : entry.card.agent_card.examples) {
+    for (const auto& ex : entry.card.agent_view.examples) {
         examples_json.push_back({
             {"input",  ex.input},
             {"output", ex.output},
         });
     }
-    agent_view["agent_card"] = {
-        {"summary",           entry.card.agent_card.summary},
-        {"when_to_use",       entry.card.agent_card.when_to_use},
-        {"when_not_to_use",   entry.card.agent_card.when_not_to_use},
-        {"input_description", entry.card.agent_card.input_description},
-        {"output_description",entry.card.agent_card.output_description},
+    nlohmann::json agent_card_obj = {
+        {"summary",           entry.card.agent_view.summary},
+        {"when_to_use",       entry.card.agent_view.when_to_use},
+        {"when_not_to_use",   entry.card.agent_view.when_not_to_use},
+        {"input_description", entry.card.agent_view.input_description},
+        {"output_description",entry.card.agent_view.output_description},
         {"examples",          std::move(examples_json)},
     };
+    agent_view["agent_view"] = agent_card_obj;
+    agent_view["agent_card"] = std::move(agent_card_obj);
     agent_view["input_schema_summary"] = entry.input_schema_summary;
     agent_view["output_schema_summary"] = entry.output_schema_summary;
     agent_view["constraints"] =

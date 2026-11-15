@@ -4,12 +4,9 @@ from __future__ import annotations
 import json
 import hashlib
 from collections import Counter
+from itertools import combinations
 from pathlib import Path
 from typing import Dict, List, Sequence, Set, Tuple
-
-import pandas as pd
-from mlxtend.frequent_patterns import apriori
-from mlxtend.preprocessing import TransactionEncoder
 
 
 DEFAULT_RULES_RELATIVE_PATH = Path("data/execution_control/processed/mined_rules.json")
@@ -20,10 +17,8 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def _normalized_text_sha256(path: Path) -> str:
-    """Hash text content independently of the checkout's line endings."""
-    text = path.read_text(encoding="utf-8")
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def load_training_records(path: Path | None = None) -> List[dict]:
@@ -58,27 +53,38 @@ def mine_association_rules(
     min_confidence: float = 0.6,
     max_itemset_size: int = 4,
 ) -> List[dict]:
-    """Mine domain rules using mlxtend's maintained Apriori implementation."""
+    """Mine association rules from historical task records using Apriori-style pruning."""
     rows = _transactions(records)
     transactions = [items for items, _ in rows]
-    if not transactions:
-        return []
-    encoder = TransactionEncoder()
-    encoded = encoder.fit([sorted(items) for items in transactions]).transform(
-        [sorted(items) for items in transactions]
-    )
-    frame = pd.DataFrame(encoded, columns=encoder.columns_)
-    frequent_frame = apriori(
-        frame,
-        min_support=float(min_support),
-        use_colnames=True,
-        max_len=int(max_itemset_size),
-        low_memory=False,
-    )
-    all_itemsets = sorted(
-        (frozenset(str(item) for item in itemset) for itemset in frequent_frame["itemsets"]),
-        key=lambda itemset: (len(itemset), tuple(sorted(itemset))),
-    )
+    item_counts: Counter[str] = Counter()
+    for txn in transactions:
+        item_counts.update(txn)
+
+    frequent: Dict[int, Set[frozenset]] = {1: set()}
+    total = max(1, len(transactions))
+    for item, count in item_counts.items():
+        if count / total >= min_support:
+            frequent[1].add(frozenset([item]))
+
+    for size in range(2, max_itemset_size + 1):
+        prev = sorted(frequent.get(size - 1, set()), key=lambda s: tuple(sorted(s)))
+        candidates: Set[frozenset] = set()
+        for left, right in combinations(prev, 2):
+            union = left | right
+            if len(union) != size:
+                continue
+            if all(union - frozenset([item]) in frequent[size - 1] for item in union):
+                candidates.add(union)
+        level: Set[frozenset] = set()
+        for candidate in candidates:
+            if _support(candidate, transactions) >= min_support:
+                level.add(candidate)
+        if level:
+            frequent[size] = level
+
+    all_itemsets: List[frozenset] = []
+    for level in frequent.values():
+        all_itemsets.extend(sorted(level, key=lambda s: (-len(s), tuple(sorted(s)))))
 
     rules: List[dict] = []
     seen: Set[Tuple[frozenset, str, str]] = set()
@@ -169,7 +175,7 @@ def validate_rule_artifact(rules_path: Path | None = None) -> dict:
     metadata_path = root / DEFAULT_METADATA_RELATIVE_PATH
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     expected_hash = str(metadata.get("artifact_sha256") or "")
-    actual_hash = _normalized_text_sha256(resolved_rules)
+    actual_hash = _sha256(resolved_rules)
     if not expected_hash or actual_hash != expected_hash:
         raise ValueError(
             f"execution rule artifact SHA256 mismatch: expected={expected_hash}, actual={actual_hash}"

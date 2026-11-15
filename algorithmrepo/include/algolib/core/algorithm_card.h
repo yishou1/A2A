@@ -12,7 +12,7 @@
 namespace algolib {
 
 // 中文注释: 保留示例输入输出 便于后续文档展示或 Agent 视图扩展
-struct AgentCardExample {
+struct AgentViewExample {
     nlohmann::json input;
     nlohmann::json output;
 };
@@ -22,13 +22,13 @@ struct Modalities {
     std::vector<std::string> output;
 };
 
-struct AgentCard {
+struct AgentView {
     std::string summary;
     std::vector<std::string> when_to_use;
     std::vector<std::string> when_not_to_use;
     std::string input_description;
     std::string output_description;
-    std::vector<AgentCardExample> examples;
+    std::vector<AgentViewExample> examples;
 };
 
 struct RuntimeSpec {
@@ -130,7 +130,7 @@ struct AlgorithmCard {
     Modalities modalities;
     std::vector<std::string> capabilities;
     std::vector<OperationalFunctionSpec> operational_functions;
-    AgentCard agent_card;
+    AgentView agent_view;
     MachineSpec machine_spec;
     std::optional<ConstraintsSpec> constraints;
     std::optional<PerformanceSpec> performance;

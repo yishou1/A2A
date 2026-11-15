@@ -69,9 +69,9 @@ resource_requirements:
 
 model_profile:
   parameter_count: 0
-  parameter_count_text: depends_on_submitted_client_model
+  parameter_count_text: "not_applicable: runtime aggregates caller-supplied client-model tensors and owns no fixed learned weights"
   flops: 0
-  flops_text: linear_in_clients_and_submitted_parameters
+  flops_text: "not_applicable: O(client_count x submitted_scalar_count) aggregation with no fixed model FLOPs"
   precision: fp64
 
 provenance:

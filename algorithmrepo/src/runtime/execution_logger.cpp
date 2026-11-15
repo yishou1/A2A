@@ -1,10 +1,13 @@
 #include "algolib/runtime/execution_logger.h"
 
-#include <fstream>
 #include <chrono>
 #include <ctime>
+#include <fstream>
 #include <iomanip>
+#include <memory>
+#include <mutex>
 #include <sstream>
+#include <unordered_map>
 #include <utility>
 
 #include "algolib/io/file_utils.h"
@@ -28,14 +31,33 @@ std::string UtcTimestampNow() {
     return output.str();
 }
 
+std::mutex g_states_mutex;
+std::unordered_map<std::string, std::weak_ptr<std::mutex>> g_states;
+
+std::shared_ptr<std::mutex> SharedStateForPath(const std::filesystem::path& log_path) {
+    const std::string key = std::filesystem::absolute(log_path).generic_string();
+    std::lock_guard<std::mutex> lock(g_states_mutex);
+    const auto it = g_states.find(key);
+    if (it != g_states.end()) {
+        if (auto state = it->second.lock()) {
+            return state;
+        }
+    }
+    auto state = std::make_shared<std::mutex>();
+    g_states[key] = state;
+    return state;
+}
+
 }  // namespace
 
 ExecutionLogger::ExecutionLogger(std::filesystem::path log_path)
-    : log_path_(std::move(log_path)) {}
+    : log_path_(std::move(log_path)), state_(SharedStateForPath(log_path_)) {}
 
 Status ExecutionLogger::Append(const AlgorithmRequest& request,
                                const AlgorithmResult& result,
                                std::int64_t latency_ms) const {
+    // 同一路径的多个 Coordinator 共享状态锁，保证每条 JSONL 记录完整写入。
+    std::lock_guard<std::mutex> lock(*state_);
     auto ensure_status = FileUtils::EnsureParentDirectory(log_path_);
     if (!ensure_status.ok()) {
         return ensure_status;
@@ -64,8 +86,7 @@ Status ExecutionLogger::Append(const AlgorithmRequest& request,
         {"recorded_at", UtcTimestampNow()},
     };
     if (result.function_execution.has_value()) {
-        log_record["function_execution"] =
-            ToJson(result).at("function_execution");
+        log_record["function_execution"] = ToJson(result).at("function_execution");
     }
 
     output_stream << JsonUtils::Dump(log_record) << '\n';
@@ -79,6 +100,7 @@ Result<std::vector<nlohmann::json>> ExecutionLogger::ReadFunctionExecutions(
                              "trace_id must not be empty.");
     }
 
+    std::lock_guard<std::mutex> lock(*state_);
     std::vector<nlohmann::json> events;
     if (!std::filesystem::exists(log_path_)) {
         return events;

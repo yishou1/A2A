@@ -17,10 +17,6 @@ capabilities:
   - probabilistic_intent_classification
   - posterior_probability_estimation
 
-operational_functions:
-  - {function_id: KC-06, function_code: classify, function_name: Classify, role: primary, coverage_level: full}
-  - {function_id: KC-07, function_code: identify, function_name: Identify, role: supporting, coverage_level: partial}
-
 agent_card:
   summary: >
     Frozen Gaussian Naive Bayes model that estimates benign, surveillance, and
@@ -70,9 +66,9 @@ resource_requirements:
 
 model_profile:
   parameter_count: 33
-  parameter_count_text: class_priors_means_and_variances
+  parameter_count_text: "33 persisted Gaussian-NB statistics: 3 priors, 15 means, and 15 variances"
   flops: 0
-  flops_text: linear_in_classes_features_and_batch
+  flops_text: "not_applicable: Gaussian likelihood uses special functions; work scales with classes x features x batch"
   precision: fp64
 
 provenance:

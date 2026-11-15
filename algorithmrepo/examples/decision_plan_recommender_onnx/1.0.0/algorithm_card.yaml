@@ -15,10 +15,6 @@ capabilities:
   - candidate_plan_scoring
   - recommendation_probability
 
-operational_functions:
-  - {function_id: KC-16, function_code: nominate_engagement_option, function_name: Nominate Engagement Option, role: primary, coverage_level: partial}
-  - {function_id: KC-20, function_code: select_attack_option, function_name: Select Attack Option, role: supporting, coverage_level: partial}
-
 agent_card:
   summary: >
     Score one normalized candidate plan with a reproducibly trained and
@@ -82,9 +78,9 @@ resource_requirements:
 
 model_profile:
   parameter_count: 9
-  parameter_count_text: "9"
+  parameter_count_text: "9 learned scalar weights and bias from model.onnx"
   flops: 17
-  flops_text: approximately 17 FLOPs per sample
+  flops_text: "17 dense-operation FLOPs per [1,8] sample: 16 multiply-add FLOPs plus one bias add; sigmoid excluded"
   flops_input_shape: [1, 8]
   model_size_mb: 1
   precision: fp32

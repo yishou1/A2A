@@ -3,12 +3,6 @@ build/
 build-*/
 out/
 cmake-build-*/
-web/node_modules/
-web/dist/
-web/coverage/
-web/playwright-report/
-web/test-results/
-web/blob-report/
 
 # Local algorithm registry, temporary registries, and runtime audit state.
 .algolib/
@@ -76,8 +70,3 @@ desktop.ini
 
 # Keep the small example .onnx files in this repository.
 # Large production models should use Git LFS or external object storage.
-
-runtime-data/
-.venv-synapse/
-*.sqlite3-shm
-*.sqlite3-wal

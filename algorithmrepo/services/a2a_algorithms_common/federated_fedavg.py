@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Any
+from typing import Any, Union
 
 
 METADATA_RELATIVE_PATH = Path("models/federated_fedavg_reference.metadata.json")
@@ -50,7 +50,7 @@ def implementation_loaded() -> bool:
         return False
 
 
-Tensor = float | list["Tensor"]
+Tensor = Union[float, list]
 
 
 def _tensor(value: Any, path: str) -> Tensor:
