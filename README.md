@@ -1,4 +1,4 @@
-> ???????`integration/win7-offline-20261115`?Win7 ???????? `Start.cmd` ??????? [??????](docs/WIN7_MERGE_HANDOFF_20261115.md)?
+> 当前分支：`integration/win7-offline-20261115`。离线包从包根目录 `Start.cmd` 启动。请先阅读 [合并交接说明](docs/WIN7_MERGE_HANDOFF_20261115.md)。
 
 # A2A + AMOS 一体化演示
 
@@ -13,7 +13,7 @@
 
 不依赖 WSL/Docker 的完整离线打包工具位于 `scripts/windows_native/`，包括统一安装、
 启动、停止、自检，以及 Windows C++ 算法调用示例。支持目标为 Windows 10/11 x64；
-Windows 7 尚未适配。制作流程、文件完整性和实机验收边界见
+当前 Win7 合并版本的验证状态见下方交接说明。制作流程、文件完整性和实机验收边界见
 [Windows 原生离线部署说明](docs/windows-native-offline.md)。
 本次候选包已在本机 Windows 11 原生环境通过 47 项自检和完整六阶段仿真；
 干净、物理断网电脑上的正式验收仍待完成。
