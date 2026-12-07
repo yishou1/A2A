@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import importlib.util
 import json
+import math
 import shutil
 import statistics
 import time
@@ -142,7 +143,7 @@ def post_json(url: str, payload: dict[str, Any], timeout: float = 20.0) -> dict[
             body = {"raw": response.text[:1000]}
         return {
             "http_status": response.status_code,
-            "latency_ms": round(latency_ms, 3),
+            "latency_ms": latency_ms,
             "request_bytes": len(json.dumps(payload, ensure_ascii=False).encode("utf-8")),
             "response_bytes": len(response.content),
             "body": body,
@@ -564,6 +565,66 @@ def run_capability_and_runtime() -> None:
     )
 
 
+def _retrieval_text_bytes(body: dict) -> int:
+    outputs = body.get("outputs")
+    pages = outputs.get("retrieved_pages") if isinstance(outputs, dict) else None
+    if not isinstance(pages, list):
+        return 0
+    return sum(
+        len(page["text"].encode("utf-8"))
+        for page in pages
+        if isinstance(page, dict) and isinstance(page.get("text"), str) and page["text"].strip()
+    )
+
+
+def _response_metrics(result: dict, completed: bool, limit_ms: int, *, result_bytes: int | None = None) -> dict:
+    """KB/s uses 1,000 bytes per KB and the elapsed time for the complete response."""
+    ms = result.get("latency_ms")
+    size = result.get("response_bytes")
+    http_status = result.get("http_status")
+    success = completed and type(http_status) is int and 200 <= http_status < 300
+    timed = type(ms) in (int, float) and math.isfinite(ms) and ms > 0
+    measured_bytes = size if result_bytes is None else result_bytes
+    valid_size = type(size) is int and size > 0 and type(measured_bytes) is int and 0 <= measured_bytes <= size
+    rate = measured_bytes / ms if success and timed and valid_size else None
+    return {
+        "http_status": http_status, "latency_ms": ms, "response_bytes": size,
+        "throughput_kb_s": rate, "latency_limit_ms": limit_ms,
+        "response_success": success, "sample_pass": rate is not None and ms <= limit_ms and rate >= 5,
+    }
+
+
+def _execution_evidence(value: Any) -> tuple[bool, bool]:
+    """Look for explicit fallback markers and identifiable invocation records."""
+    fallback = False
+    receipt = False
+    pending = [value]
+    while pending:
+        obj = pending.pop()
+        if isinstance(obj, list):
+            pending.extend(obj)
+            continue
+        if not isinstance(obj, dict):
+            continue
+        for key, item in obj.items():
+            if key in {"fallback", "fallback_used", "used_fallback", "using_fallback", "is_fallback"}:
+                fallback |= item is True or str(item).lower() in {"true", "yes", "1"}
+            if key in {"backend_type", "session_backend", "execution_mode", "mode"} and isinstance(item, str):
+                fallback |= item.lower() in {"fallback", "local_fallback", "mock", "stub"}
+            if key in {"algorithm_invocations", "algorithm_calls"} and isinstance(item, list):
+                receipt |= any(
+                    isinstance(call, dict) and call.get("algorithm_id")
+                    and (call.get("call_id") or call.get("invocation_id") or call.get("request_id") or call.get("trace_id"))
+                    and (call.get("ok") is True or str(call.get("status", "")).lower() in {"ok", "completed", "success", "succeeded"})
+                    and call.get("ok") is not False
+                    and str(call.get("status", "")).lower() not in {"failed", "error"}
+                    for call in item
+                )
+            if isinstance(item, (list, dict)):
+                pending.append(item)
+    return fallback, receipt
+
+
 def run_concurrency() -> None:
     roles = ["tactical_intelligence", "track_threat", "task_scheduling", "decision_planning", "closed_loop"]
     raw = []
@@ -581,38 +642,46 @@ def run_concurrency() -> None:
                 result = future.result()
                 body = result["body"] if isinstance(result["body"], dict) else {}
                 ids = _collect_algorithm_ids(body)
+                fallback, receipt = _execution_evidence(body)
+                metrics = _response_metrics(result, body.get("status") == "completed", 1000)
                 raw.append(
                     {
                         "round": round_index,
                         "agent_role": role,
                         "algorithm_id": ";".join(ids),
                         "request_bytes": result["request_bytes"],
-                        "response_bytes": result["response_bytes"],
-                        "latency_ms": result["latency_ms"],
+                        **metrics,
                         "round_elapsed_s": round(time.perf_counter() - started, 3),
                         "aggregate_throughput_kb_s": "",
-                        "http_status": result["http_status"],
                         "business_status": body.get("status"),
-                        "fallback": "true" if "fallback" in json.dumps(body, ensure_ascii=False).lower() else "false",
+                        "fallback": "true" if fallback else "false",
+                        "invocation_receipt": receipt,
                     }
                 )
         elapsed = max(time.perf_counter() - started, 1e-6)
         round_rows = [row for row in raw if row["round"] == round_index]
-        total_bytes = sum(int(row["request_bytes"] or 0) + int(row["response_bytes"] or 0) for row in round_rows)
-        kbps = total_bytes / 1024.0 / elapsed
+        measured = [row for row in round_rows if row["throughput_kb_s"] is not None]
+        total_bytes = sum(row["response_bytes"] for row in measured)
+        kbps = round(total_bytes / 1000.0 / elapsed, 3) if measured else None
         for row in round_rows:
-            row["aggregate_throughput_kb_s"] = round(kbps, 3)
-        latencies = [float(row["latency_ms"]) for row in round_rows if row["latency_ms"] not in ("", None)]
+            row["aggregate_throughput_kb_s"] = kbps
+        latencies = [row["latency_ms"] for row in measured]
         fallback_count = sum(1 for row in round_rows if row["fallback"] == "true")
-        status = "PASS" if len(round_rows) == len(roles) and latencies and max(latencies) <= 1000 and kbps >= 5 and fallback_count == 0 and all(row["business_status"] == "completed" for row in round_rows) else "FAIL"
+        clients = {row["agent_role"] for row in round_rows}
+        performance_ok = bool(round_rows) and all(row["sample_pass"] for row in round_rows)
+        calls_ok = (len(clients) >= 5 and len(round_rows) == len(clients)
+                    and all(row["response_success"] and row["invocation_receipt"] for row in round_rows)
+                    and fallback_count == 0)
         summary.append(
             {
                 "round": round_index,
-                "active_agent_clients": len(round_rows),
+                "active_agent_clients": len(clients),
                 "max_latency_ms": round(max(latencies), 3) if latencies else "",
-                "aggregate_throughput_kb_s": round(kbps, 3),
+                "aggregate_throughput_kb_s": kbps,
                 "fallback_count": fallback_count,
-                "status": status,
+                "five_client_receipts": calls_ok,
+                "per_request_limits_met": performance_ok,
+                "status": "PASS" if calls_ok and performance_ok else "FAIL",
             }
         )
     write_csv(
@@ -630,17 +699,20 @@ def run_concurrency() -> None:
             "http_status",
             "business_status",
             "fallback",
+            "invocation_receipt", "throughput_kb_s", "sample_pass",
         ],
     )
     write_csv(
         OUT / "NFR-07_algolib_concurrency_summary.csv",
         summary,
-        ["round", "active_agent_clients", "max_latency_ms", "aggregate_throughput_kb_s", "fallback_count", "status"],
+        ["round", "active_agent_clients", "max_latency_ms", "aggregate_throughput_kb_s", "fallback_count", "status",
+         "five_client_receipts", "per_request_limits_met"],
     )
     update_result(
         "NFR-07",
-        "PASS" if all(row["status"] == "PASS" for row in summary) else "FAIL",
-        {"rounds": len(summary), "agent_clients": len(roles)},
+        "PASS" if len(summary) == 5 and all(row["status"] == "PASS" for row in summary) else "FAIL",
+        {"rounds": len(summary), "agent_clients": len(roles), "throughput_unit": "KB/s (1000 B/s)",
+         "v30_formal_evidence": "pending separate cold-start, 10 warmups, request overlap and server trace correlation"},
         ["NFR-07_algolib_concurrency_raw.csv", "NFR-07_algolib_concurrency_summary.csv"],
         "在线补测：5 个 Agent 客户端并发触发后端算法链路，记录吞吐、时延、回退字段。",
     )
@@ -654,21 +726,23 @@ def run_skill_registry_and_perf(cards: dict[str, Any]) -> None:
         skills = card.get("skills") if isinstance(card, dict) else []
         skill_rows.append({"agent_role": role, "port": meta["port"], "registered": bool(card), "source": "Agent Card", "notes": ""})
         for skill in skills if isinstance(skills, list) else []:
-            discovery_rows.append({"agent_role": role, "skill_id": skill.get("id"), "discoverable": True, "runtime_checked": True})
+            if isinstance(skill, dict) and skill.get("id"):
+                discovery_rows.append({"agent_role": role, "skill_id": skill["id"], "discoverable": True, "runtime_checked": False})
     normal_rows = []
+    checked_skills = set()
     for iteration in range(1, 11):
         for role in ["decision_planning", "compliance", "simulation_execution", "closed_loop", "task_scheduling"]:
             payload = payload_for(role, tag=f"nfr08-normal-{iteration}", extra_bytes=256)
             result = post_json(f"http://127.0.0.1:{AGENTS[role]['port']}/sendMessage", payload, timeout=30)
+            checked_skills.add((role, AGENTS[role]["required_skill"]))
             body = result["body"] if isinstance(result["body"], dict) else {}
-            throughput = (result["response_bytes"] / 1024.0) / max((result["latency_ms"] or 1) / 1000.0, 1e-6)
+            fallback, _ = _execution_evidence(body)
             normal_rows.append(
                 {
                     "skill_id": AGENTS[role]["required_skill"],
                     "iteration": iteration,
-                    "latency_ms": result["latency_ms"],
-                    "response_bytes": result["response_bytes"],
-                    "throughput_kb_s": round(throughput, 3),
+                    **_response_metrics(result, body.get("status") == "completed" and not fallback, 1000),
+                    "fallback": fallback,
                     "status": body.get("status"),
                 }
             )
@@ -677,35 +751,48 @@ def run_skill_registry_and_perf(cards: dict[str, Any]) -> None:
     for iteration in range(1, 6):
         result = post_json("http://127.0.0.1:8088/run", rag_payload, timeout=30)
         body = result["body"] if isinstance(result["body"], dict) else {}
-        throughput = (result["response_bytes"] / 1024.0) / max((result["latency_ms"] or 1) / 1000.0, 1e-6)
+        fallback, _ = _execution_evidence(body)
+        result_bytes = _retrieval_text_bytes(body)
         complex_rows.append(
             {
                 "scenario": "synapse_rag_retriever_complex",
                 "iteration": iteration,
-                "latency_ms": result["latency_ms"],
-                "response_bytes": result["response_bytes"],
-                "throughput_kb_s": round(throughput, 3),
+                "retrieved_text_bytes": result_bytes,
+                **_response_metrics(result, body.get("ok") is True and not fallback, 30000, result_bytes=result_bytes),
+                "fallback": fallback,
                 "status": "completed" if body.get("ok") is True else "failed",
             }
         )
+    for row in discovery_rows:
+        row["runtime_checked"] = (row["agent_role"], row["skill_id"]) in checked_skills
     write_csv(OUT / "NFR-08_skill_registry.csv", skill_rows, ["agent_role", "port", "registered", "source", "notes"])
     write_csv(OUT / "NFR-08_skill_discovery.csv", discovery_rows, ["agent_role", "skill_id", "discoverable", "runtime_checked"])
     write_csv(
         OUT / "NFR-08_normal_skill_performance.csv",
         normal_rows,
-        ["skill_id", "iteration", "latency_ms", "response_bytes", "throughput_kb_s", "status"],
+        ["skill_id", "iteration", "latency_ms", "response_bytes", "throughput_kb_s", "status",
+         "http_status", "fallback", "latency_limit_ms", "sample_pass"],
     )
     write_csv(
         OUT / "NFR-08_complex_retrieval_performance.csv",
         complex_rows,
-        ["scenario", "iteration", "latency_ms", "response_bytes", "throughput_kb_s", "status"],
+        ["scenario", "iteration", "latency_ms", "response_bytes", "retrieved_text_bytes", "throughput_kb_s", "status",
+         "http_status", "fallback", "latency_limit_ms", "sample_pass"],
     )
-    max_latency = max(float(row["latency_ms"]) for row in normal_rows + complex_rows if row["latency_ms"] not in ("", None))
-    min_throughput = min(float(row["throughput_kb_s"]) for row in normal_rows + complex_rows)
+    measured = [row for row in normal_rows + complex_rows if row["throughput_kb_s"] is not None]
+    normal_ok = len(normal_rows) == 50 and all(row["sample_pass"] for row in normal_rows)
+    complex_ok = len(complex_rows) == 5 and all(row["sample_pass"] for row in complex_rows)
+    skills = {row["skill_id"] for row in discovery_rows}
     update_result(
         "NFR-08",
-        "PASS" if len(discovery_rows) >= 5 and max_latency <= 1000 and min_throughput >= 5 and all(row["status"] == "completed" for row in normal_rows + complex_rows) else "FAIL",
-        {"registered_agents": len(skill_rows), "skills": len(discovery_rows), "max_latency_ms": round(max_latency, 3), "min_throughput_kb_s": round(min_throughput, 3)},
+        "PASS" if len(skills) >= 5 and normal_ok and complex_ok else "FAIL",
+        {"registered_agents": sum(row["registered"] for row in skill_rows), "skills": len(skills),
+         "max_latency_ms": max((row["latency_ms"] for row in measured), default=None),
+         "min_throughput_kb_s": min((row["throughput_kb_s"] for row in measured), default=None),
+         "normal_limits_met": normal_ok, "complex_limits_met": complex_ok,
+         "throughput_unit": "KB/s (1000 B/s)",
+         "complex_throughput_bytes": "UTF-8 bytes of nonblank retrieved_pages[].text",
+         "v30_formal_evidence": "pending separate cold-start, 10 warmups and formal concurrent sampling"},
         ["NFR-08_skill_registry.csv", "NFR-08_skill_discovery.csv", "NFR-08_normal_skill_performance.csv", "NFR-08_complex_retrieval_performance.csv"],
         "在线补测：Agent Card 技能发现 + 普通技能 A2A 调用 + RAG 算法复杂检索调用。",
     )
@@ -806,7 +893,7 @@ def run_module_reuse_dynamic() -> None:
                 "ok": body.get("ok"),
                 "backend_type": body.get("backend_type"),
                 "latency_ms": result["latency_ms"],
-                "core_scheduler_modified": False,
+                "core_scheduler_modified": None,
                 "error": body.get("error") or body.get("error_code") or "",
             }
         )
@@ -818,22 +905,37 @@ def run_module_reuse_dynamic() -> None:
     reuse = read_json(OUT / "NFR-09_reuse_portability_test.json", {})
     reuse.update(
         {
-            "dynamic_reregister_and_run": "executed_via_online_algolib_run",
+            "dynamic_reregister_and_run": "run_only",
             "dynamic_run_evidence": "NFR-09_dynamic_reuse_runs.csv",
-            "core_scheduler_modified": False,
-            "notes": "在线补测：通过统一 AlgoLib /run 接口复用多个算法包，未修改核心调度器。",
+            "core_scheduler_modified": None,
+            "notes": "本步骤记录接口调用。核心调度器版本差异需另行核对。",
         }
     )
     write_json(OUT / "NFR-09_reuse_portability_test.json", reuse)
-    hardcoded_rows = list(csv.DictReader((OUT / "NFR-09_hardcoded_dependency_findings.csv").open(encoding="utf-8-sig"))) if (OUT / "NFR-09_hardcoded_dependency_findings.csv").exists() else []
-    dynamic_ok = all(row["ok"] is True for row in runs)
-    status = "FAIL" if hardcoded_rows else ("PASS" if dynamic_ok else "FAIL")
+    record_module_review(runs)
+
+
+def record_module_review(runs: list[dict[str, Any]]) -> None:
+    findings_path = OUT / "NFR-09_hardcoded_dependency_findings.csv"
+    count = None
+    if findings_path.is_file():
+        with findings_path.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if {"file", "line", "pattern"}.issubset(reader.fieldnames or []):
+                count = sum(1 for _ in reader)
+    metrics = read_json(OUT / "NFR-09_result.json", {}).get("measurements", {})
+    dynamic_ok = bool(runs) and all(row["ok"] is True for row in runs)
+    status = "PARTIAL" if dynamic_ok else "FAIL"
+    if dynamic_ok and (count is None or count != metrics.get("hardcoded_path_like_findings")
+                       or not metrics.get("scanned_files") or metrics.get("unreadable")):
+        status = "BLOCKED"
     update_result(
         "NFR-09",
         status,
-        {"modules_reviewed": 6, "hardcoded_path_like_findings": len(hardcoded_rows), "dynamic_reuse_runs": len(runs), "dynamic_reuse_ok": dynamic_ok},
+        {**metrics, "modules_reviewed": 0, "findings_csv_rows": count,
+         "dynamic_reuse_runs": len(runs), "dynamic_reuse_ok": dynamic_ok},
         ["NFR-09_modularity_review.csv", "NFR-09_reuse_portability_test.json", "NFR-09_hardcoded_dependency_findings.csv", "NFR-09_dynamic_reuse_runs.csv"],
-        "在线补测：动态复用调用已完成；静态硬编码路径扫描仍发现路径式依赖，故不再标为 BLOCKED。",
+        "本步骤只记录调用结果。目录存在与路径字面量匹配均不足以完成模块审查，重新注册也需独立取证。",
     )
 
 

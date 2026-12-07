@@ -895,12 +895,14 @@ class GatewayService:
         record["projection"] = updated.model_dump(mode="json")
         self.store.save_workflow(workflow_id, record)
         same_state = isinstance(brief, dict) and (str(brief.get("status") or "").lower() == updated.status.lower() or (brief.get("status") == "checkpoint_only" and brief.get("checkpoint_version") and updated.status == "completed"))
-        if version is not None and same_state and updated.status == "completed" and bool(result):
+        if version is not None and same_state:
             with self._cache_lock:
-                self._terminal_projection_cache[workflow_id] = (version, updated.model_copy(deep=True))
-        elif version is not None and same_state:
-            with self._cache_lock:
-                self._projection_cache[workflow_id] = (version, time.monotonic(), updated.model_copy(deep=True))
+                if updated.status.lower() != "completed":
+                    self._projection_cache[workflow_id] = (version, time.monotonic(), updated.model_copy(deep=True))
+                elif result and checkpoint["context"].get("workflow_result"):
+                    # Completion can be visible before its result. Formatting an
+                    # empty result also adds display fields, so check the source.
+                    self._terminal_projection_cache[workflow_id] = (version, updated.model_copy(deep=True))
         return updated
 
     def _read_checkpoint_list(self, workflow_id: str, field: str) -> list:

@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import multiprocessing
+import os
 import time
 import unittest
+from concurrent.futures import ProcessPoolExecutor
+from unittest.mock import patch
 from uuid import uuid4
 
 import redis
@@ -10,7 +14,22 @@ from commander_agent.agent_leases import AgentLeaseManager
 from commander_agent.distributed_lock import RedisDistributedLock
 
 
-REDIS_URL = "redis://127.0.0.1:6379/0"
+REDIS_URL = os.environ.get("A2A_REDIS_URL", "redis://127.0.0.1:6379/0")
+
+
+def try_resource_in_worker(redis_url, key_prefix, resource):
+    backend = RedisDistributedLock(redis_url, key_prefix=key_prefix)
+    try:
+        return backend.acquire(resource) is not None
+    finally:
+        backend.close()
+
+
+def hold_document_in_worker(connection):
+    with connection:
+        backend = RedisDistributedLock.from_env()
+        connection.send(backend.acquire("shared-document"))
+        connection.recv()  # The parent terminates this process while it still owns the lock.
 
 
 class StaleDiscoveryRegistry:
@@ -46,10 +65,15 @@ class StatusAwareRegistry(StaleDiscoveryRegistry):
 class DistributedAgentLockTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.redis = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+        cls.redis = redis.Redis.from_url(
+            REDIS_URL, decode_responses=True, socket_connect_timeout=2, socket_timeout=2
+        )
+        cls.addClassCleanup(cls.redis.close)
         try:
             cls.redis.ping()
         except redis.RedisError as exc:
+            if "A2A_REDIS_URL" in os.environ:
+                raise
             raise unittest.SkipTest(f"Redis is unavailable: {exc}")
 
     def setUp(self):
@@ -72,6 +96,69 @@ class DistributedAgentLockTest(unittest.TestCase):
         )
         self.backends.append(backend)
         return backend
+
+    def test_independent_process_can_acquire_only_after_owner_releases(self):
+        owner = self.backend()
+        resource = "shared-document"
+        handle = owner.acquire(resource)
+        self.assertIsNotNone(handle)
+        with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:
+            attempt = pool.submit(try_resource_in_worker, REDIS_URL, self.prefix, resource)
+            self.assertFalse(attempt.result(timeout=15))
+            self.assertTrue(owner.is_owned(handle))
+            self.assertTrue(owner.release(handle))
+            attempt = pool.submit(try_resource_in_worker, REDIS_URL, self.prefix, resource)
+            self.assertTrue(attempt.result(timeout=15))
+        self.assertFalse(owner.is_key_locked(handle.key))
+
+    def test_dead_process_leaves_lock_until_redis_expires_it(self):
+        ctx = multiprocessing.get_context("spawn")
+        parent, child = ctx.Pipe()
+        worker = ctx.Process(target=hold_document_in_worker, args=(child,))
+        settings = {
+            "A2A_DISTRIBUTED_LOCK_ENABLED": "true",
+            "A2A_REDIS_URL": REDIS_URL,
+            "A2A_REDIS_LOCK_TTL_SECONDS": "2",
+            "A2A_REDIS_LOCK_RENEW_INTERVAL": "0.4",
+            "A2A_REDIS_LOCK_PREFIX": self.prefix,
+        }
+        with parent, child, patch.dict(os.environ, settings):
+            contender = RedisDistributedLock.from_env()
+            self.backends.append(contender)
+            worker.start()
+            try:
+                self.assertTrue(parent.poll(15), "holder did not report acquisition")
+                previous = parent.recv()
+                self.assertIsNotNone(previous)
+                self.assertIsNone(contender.acquire("shared-document"))
+            finally:
+                worker.terminate()
+                worker.join(timeout=10)
+                if worker.is_alive():
+                    worker.kill()
+                    worker.join(timeout=5)
+            self.assertIsNotNone(worker.exitcode)
+            worker.close()
+
+        measured_at = time.monotonic()
+        server_start, remaining = self.redis.pipeline().time().pttl(previous.key).execute()
+        self.assertGreater(remaining, 0)
+        self.assertLessEqual(remaining, contender.ttl_ms)
+        self.assertIsNone(contender.acquire("shared-document"))
+        deadline = measured_at + remaining / 1000 + 2
+        while contender.is_key_locked(previous.key):
+            self.assertLess(time.monotonic(), deadline, "dead owner's lock did not expire")
+            time.sleep(0.025)
+
+        # TTL is measured by the Redis server. Use that same clock for its lower bound.
+        server_end = self.redis.time()
+        elapsed_us = (server_end[0] - server_start[0]) * 1_000_000 + server_end[1] - server_start[1]
+        self.assertGreaterEqual(elapsed_us // 1000 + 1, remaining)
+        replacement = contender.acquire("shared-document")
+        self.assertIsNotNone(replacement)
+        self.assertFalse(contender.release(previous))
+        self.assertTrue(contender.is_owned(replacement))
+        self.assertTrue(contender.release(replacement))
 
     def test_two_managers_cannot_lease_the_same_stale_instance(self):
         registry = StaleDiscoveryRegistry()

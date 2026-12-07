@@ -90,6 +90,13 @@ def write_dataset(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
+def write_reference_json(path: Path, value: dict) -> None:
+    # The provenance check uses on-disk bytes on both Windows and Linux.
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        json.dump(value, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+
+
 def train_local(rows: list[dict], global_weights: dict, epochs: int, rate: float) -> dict:
     coefficients = [float(value) for value in global_weights["coefficients"]]
     intercept = float(global_weights["intercept"])
@@ -159,9 +166,7 @@ def run_experiment(
         round_metrics.append({"round": round_number, **evaluate(test_rows, global_weights)})
 
     weights_path.parent.mkdir(parents=True, exist_ok=True)
-    weights_path.write_text(
-        json.dumps(global_weights, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    write_reference_json(weights_path, global_weights)
     implementation_path = ROOT / "services" / "a2a_algorithms_common" / "federated_fedavg.py"
     metadata = {
         "algorithm_id": "federated_fedavg_aggregator",
@@ -196,9 +201,7 @@ def run_experiment(
             "sha256": sha256(weights_path),
         },
     }
-    metadata_path.write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    write_reference_json(metadata_path, metadata)
     return metadata
 
 

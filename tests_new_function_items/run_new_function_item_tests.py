@@ -140,17 +140,18 @@ def normalize_schema(card: dict[str, Any], key: str) -> Any:
     return schema
 
 
-def write_temp_algorithm_service() -> Path:
-    service_path = TMP_DIR / "codex_version_probe_service.py"
+def write_temp_algorithm_service(directory: Path) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    service_path = directory / "probe_service.py"
     service_path.write_text(
         r'''#!/usr/bin/env python3
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 algorithm_id = sys.argv[1]
 version = sys.argv[2]
-port = int(sys.argv[3])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -212,45 +213,58 @@ class Handler(BaseHTTPRequestHandler):
         })
 
 
-ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+Path(__file__).with_suffix(".port").write_text(str(server.server_port), encoding="ascii")
+server.serve_forever()
 ''',
         encoding="utf-8",
     )
     return service_path
 
 
-def start_temp_algorithm_service(version: str, port: int) -> subprocess.Popen:
-    service_path = write_temp_algorithm_service()
-    log = (LOG_DIR / f"ALGBASE-01_version_probe_service_{version}.log").open("w", encoding="utf-8")
+def stop_temp_algorithm_service(proc: subprocess.Popen) -> None:
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def start_temp_algorithm_service(algorithm_id: str, version: str) -> tuple[subprocess.Popen, int]:
+    service_path = write_temp_algorithm_service(TMP_DIR / algorithm_id / version)
     wsl = shutil.which("wsl")
-    if wsl:
-        script_wsl = to_wsl_path(service_path)
-        root_wsl = to_wsl_path(ROOT)
-        cmd = f"cd '{root_wsl}' && python3 '{script_wsl}' codex_version_probe '{version}' {port}"
-        proc = subprocess.Popen([wsl, "bash", "-lc", cmd], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
-    else:
-        proc = subprocess.Popen(
-            [sys.executable, str(service_path), "codex_version_probe", version, str(port)],
-            cwd=ROOT,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-        )
-    for _ in range(30):
-        time.sleep(0.2)
-        if http_call("ALGBASE-01", "GET", f"http://127.0.0.1:{port}/health", timeout=3)["ok"]:
-            return proc
-    raise RuntimeError(f"temporary algorithm service {version} failed to start on port {port}")
+    command = [wsl, "--exec", "python3", to_wsl_path(service_path)] if wsl else [sys.executable, str(service_path)]
+    with (LOG_DIR / f"{algorithm_id}_{version}.log").open("w", encoding="utf-8") as log:
+        proc = subprocess.Popen([*command, algorithm_id, version], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+    try:
+        port_file = service_path.with_suffix(".port")
+        for _ in range(30):
+            if proc.poll() is not None:
+                break
+            if port_file.exists():
+                text = port_file.read_text(encoding="ascii")
+                if text.isdigit():
+                    port = int(text)
+                    health = http_call("ALGBASE-01", "GET", f"http://127.0.0.1:{port}/health", timeout=3)
+                    body = health.get("response")
+                    if health["ok"] and isinstance(body, dict) and body.get("algorithm_id") == algorithm_id and body.get("version") == version:
+                        return proc, port
+            time.sleep(0.2)
+        raise RuntimeError(f"temporary algorithm service {version} failed to start")
+    except BaseException:
+        stop_temp_algorithm_service(proc)
+        raise
 
 
-def prepare_temp_algorithm(version: str, port: int) -> Path:
+def prepare_temp_algorithm(algorithm_id: str, version: str, port: int) -> Path:
     src = ROOT / "commander" / "examples" / "clustering_engine" / "1.0.0"
-    dst = TMP_DIR / "algorithms" / "codex_version_probe" / version
-    if dst.exists():
-        shutil.rmtree(dst)
+    dst = TMP_DIR / "algorithms" / algorithm_id / version
     shutil.copytree(src, dst)
     card_path = dst / "algorithm_card.yaml"
     text = card_path.read_text(encoding="utf-8")
-    text = text.replace("algorithm_id: clustering_engine", "algorithm_id: codex_version_probe")
+    text = text.replace("algorithm_id: clustering_engine", f"algorithm_id: {algorithm_id}", 1)
     text = text.replace("version: 1.0.0", f"version: {version}", 1)
     text = text.replace("display_name: Clustering Engine", "display_name: Codex Version Probe")
     text = text.replace("display_name: Deterministic Clustering Engine", "display_name: Codex Version Probe")
@@ -260,7 +274,7 @@ def prepare_temp_algorithm(version: str, port: int) -> Path:
     card_path.write_text(text, encoding="utf-8")
     for golden in (dst / "golden_cases").glob("*.json"):
         data = json.loads(golden.read_text(encoding="utf-8"))
-        data["algorithm_id"] = "codex_version_probe"
+        data["algorithm_id"] = algorithm_id
         data["version"] = version
         data["request_id"] = f"algbase01-version-{version}-{uuid.uuid4().hex[:8]}"
         data["trace_id"] = f"algbase01-version-trace-{uuid.uuid4().hex[:8]}"
@@ -269,102 +283,93 @@ def prepare_temp_algorithm(version: str, port: int) -> Path:
 
 
 def run_version_management() -> tuple[list[dict[str, Any]], bool]:
+    algorithm_id = f"codex_version_probe_{uuid.uuid4().hex}"
+    backend = "python_http_service"
+    versions = ("1.0.0", "2.0.0")
     rows: list[dict[str, Any]] = []
-    ok = True
-    ports = {"1.0.0": 19341, "2.0.0": 19342}
+    packages: dict[str, Path] = {}
+    owned: list[str] = []
     procs: list[subprocess.Popen] = []
+
+    def record(step, version, call, passed):
+        reply = call.get("response")
+        body = reply if isinstance(reply, dict) else {}
+        rows.append({
+            "step": step, "algorithm_id": algorithm_id, "version": version, "backend": backend,
+            "http_status": call.get("status_code"), "ok": bool(passed),
+            "returned_algorithm_id": body.get("algorithm_id"), "returned_version": body.get("version"),
+            "latency_ms": call.get("latency_ms"), "detail": json_dumps_compact(reply or call.get("error")),
+        })
+
+    def manage(step, version, method, suffix, expected_status, package=None):
+        entry_url = f"{ALGOLIB}/algorithms/{algorithm_id}/{version}/{backend}"
+        url = f"{ALGOLIB}/algorithms/register" if package else entry_url + suffix
+        payload = {"package_or_card_path": to_wsl_path(package)} if package else None
+        call = http_call("ALGBASE-01", method, url, json_body=payload, timeout=60)
+        body = call.get("response")
+        matched = (isinstance(body, dict) and body.get("ok") is True
+                   and body.get("algorithm_id") == algorithm_id and body.get("version") == version
+                   and body.get("backend_type") == backend)
+        created = package is not None and call["status_code"] == 201 and matched
+        if created:
+            owned.append(version)
+        passed = (call["status_code"] == (201 if package else 200) and matched
+                  and body.get("status") == expected_status)
+        record(step, version, call, passed)
+        return passed
+
+    def run(step, version, *, invalid=False, expected_error=None):
+        payload = json.loads((packages[version] / "golden_cases" / "case_001_request.json").read_bytes())
+        payload.update(request_id=uuid.uuid4().hex, trace_id=uuid.uuid4().hex)
+        if invalid:
+            payload["inputs"] = {}
+        call = http_call("ALGBASE-01", "POST", f"{ALGOLIB}/run", json_body=payload, timeout=90)
+        body = call.get("response") if isinstance(call.get("response"), dict) else {}
+        matches_request = all(body.get(k) == payload[k] for k in
+                              ("algorithm_id", "version", "backend_type", "request_id", "trace_id"))
+        if expected_error:
+            code, error = expected_error
+            detail = body.get("error")
+            passed = (matches_request and call["status_code"] == code and body.get("ok") is False
+                      and isinstance(detail, dict) and detail.get("code") == error)
+        else:
+            outputs = body.get("outputs")
+            runtime = outputs.get("model_runtime") if isinstance(outputs, dict) else None
+            passed = (matches_request and call["status_code"] == 200 and body.get("ok") is True
+                      and isinstance(runtime, dict) and runtime.get("used") is True
+                      and runtime.get("implementation_version") == version)
+        record(step, version, call, passed)
+
     try:
-        for version, port in ports.items():
-            procs.append(start_temp_algorithm_service(version, port))
-            package_dir = prepare_temp_algorithm(version, port)
-            reg = http_call(
-                "ALGBASE-01",
-                "POST",
-                f"{ALGOLIB}/algorithms/register",
-                json_body={"package_or_card_path": to_wsl_path(package_dir)},
-                timeout=60,
-            )
-            rows.append(
-                {
-                    "step": "register",
-                    "algorithm_id": "codex_version_probe",
-                    "version": version,
-                    "backend": "python_http_service",
-                    "http_status": reg["status_code"],
-                    "ok": reg["ok"],
-                    "detail": json_dumps_compact(reg.get("response", reg.get("error"))),
-                }
-            )
-            ok = ok and bool(reg["ok"])
-        for version in ["1.0.0", "2.0.0"]:
-            act = http_call(
-                "ALGBASE-01",
-                "POST",
-                f"{ALGOLIB}/algorithms/codex_version_probe/{version}/python_http_service/activate",
-                timeout=60,
-            )
-            rows.append(
-                {
-                    "step": "activate",
-                    "algorithm_id": "codex_version_probe",
-                    "version": version,
-                    "backend": "python_http_service",
-                    "http_status": act["status_code"],
-                    "ok": act["ok"],
-                    "detail": json_dumps_compact(act.get("response", act.get("error"))),
-                }
-            )
-            run_payload = json.loads(
-                (TMP_DIR / "algorithms" / "codex_version_probe" / version / "golden_cases" / "case_001_request.json").read_text(
-                    encoding="utf-8"
-                )
-            )
-            run_payload["request_id"] = f"algbase01-version-run-{version}-{uuid.uuid4().hex[:8]}"
-            run_payload["trace_id"] = f"algbase01-version-run-trace-{uuid.uuid4().hex[:8]}"
-            run = http_call("ALGBASE-01", "POST", f"{ALGOLIB}/run", json_body=run_payload, timeout=90)
-            response = run.get("response") if isinstance(run.get("response"), dict) else {}
-            rows.append(
-                {
-                    "step": "run_active_version",
-                    "algorithm_id": "codex_version_probe",
-                    "version": version,
-                    "backend": "python_http_service",
-                    "http_status": run["status_code"],
-                    "ok": run["ok"],
-                    "returned_algorithm_id": response.get("algorithm_id"),
-                    "returned_version": response.get("version"),
-                    "latency_ms": run["latency_ms"],
-                    "detail": json_dumps_compact(response),
-                }
-            )
-            ok = ok and bool(act["ok"]) and bool(run["ok"])
+        for version in versions:
+            proc, port = start_temp_algorithm_service(algorithm_id, version)
+            procs.append(proc)
+            packages[version] = prepare_temp_algorithm(algorithm_id, version, port)
+            if not manage("register", version, "POST", "", "validated", packages[version]):
+                break
+        if len(owned) == len(versions) and all(row["ok"] for row in rows):
+            first, second = versions
+            for version in versions:
+                manage("activate", version, "POST", "/activate", "active")
+                if version == second:
+                    manage("disable_first_version", first, "POST", "/disable", "disabled")
+                    run("reject_first_while_disabled", first, expected_error=(409, "ALGORITHM_NOT_ACTIVE"))
+                run("run_active_version", version)
+            manage("disable", second, "POST", "/disable", "disabled")
+            run("reject_disabled_version", second, expected_error=(409, "ALGORITHM_NOT_ACTIVE"))
+            manage("reactivate_first_version", first, "POST", "/activate", "active")
+            run("run_first_version_again", first)
+            run("reject_invalid_input", first, invalid=True, expected_error=(422, "INPUT_SCHEMA_INVALID"))
+    except (OSError, ValueError, RuntimeError) as exc:
+        record("probe_error", "", {"error": str(exc)}, False)
     finally:
-        for version in ["1.0.0", "2.0.0"]:
-            delete = http_call(
-                "ALGBASE-01",
-                "DELETE",
-                f"{ALGOLIB}/algorithms/codex_version_probe/{version}/python_http_service",
-                timeout=60,
-            )
-            rows.append(
-                {
-                    "step": "cleanup_delete",
-                    "algorithm_id": "codex_version_probe",
-                    "version": version,
-                    "backend": "python_http_service",
-                    "http_status": delete["status_code"],
-                    "ok": delete["ok"],
-                    "detail": json_dumps_compact(delete.get("response", delete.get("error"))),
-                }
-            )
-        for proc in procs:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-    return rows, ok
+        try:
+            for version in reversed(owned):
+                manage("cleanup_delete", version, "DELETE", "", "deleted")
+        finally:
+            for proc in procs:
+                stop_temp_algorithm_service(proc)
+    return rows, bool(owned) and all(row["ok"] for row in rows)
 
 
 def run_model_evaluation() -> tuple[dict[str, Any], bool]:
@@ -852,8 +857,6 @@ def run_restart_recovery() -> tuple[dict[str, Any], list[dict[str, Any]], bool, 
 
 def run_failover_rounds() -> tuple[list[dict[str, Any]], bool, int | None, int | None]:
     rows: list[dict[str, Any]] = []
-    detection_cycles: list[int] = []
-    recovery_cycles: list[int] = []
     script = ROOT / "commander" / "scripts" / "demo_real_heartbeat_failover.py"
     if not script.exists():
         return [{"round": 1, "ok": False, "detail": "demo_real_heartbeat_failover.py not found"}], False, None, None
@@ -866,11 +869,12 @@ def run_failover_rounds() -> tuple[list[dict[str, Any]], bool, int | None, int |
         output = proc.stdout + "\n" + proc.stderr
         log_path.write_text("COMMAND: " + " ".join(cmd) + "\n\n" + output, encoding="utf-8", errors="replace")
         no_idle = "No idle real_heartbeat agent discovered" in output
-        ok = proc.returncode == 0 and "backup" in output.lower()
+        demo_completed = proc.returncode == 0 and "[PASS] All natural heartbeat checks passed" in output.splitlines()
         rows.append(
             {
                 "round": idx,
-                "ok": ok,
+                "ok": demo_completed,
+                "timing_status": "BLOCKED",
                 "returncode": proc.returncode,
                 "elapsed_seconds": elapsed,
                 "primary_started": "[TASK_STARTED]" in output or "Dispatching long task to primary" in output,
@@ -880,8 +884,9 @@ def run_failover_rounds() -> tuple[list[dict[str, Any]], bool, int | None, int |
                 "log_file": str(log_path),
             }
         )
-    success = all(row["ok"] for row in rows)
-    return rows, success, max(detection_cycles) if detection_cycles else None, max(recovery_cycles) if recovery_cycles else None
+    # The process log records a demonstration outcome. This collector has no
+    # trial-specific heartbeat and timestamps from which to calculate cycles.
+    return rows, all(row["ok"] for row in rows), None, None
 
 
 def health_snapshot() -> dict[str, Any]:
@@ -944,14 +949,16 @@ def run_commander() -> dict[str, Any]:
         restart_comparison = {"ok": False, "error": repr(exc)}
         write_json(OUT / "COMMANDER-01_context_status_before_after.json", restart_comparison)
     write_csv(OUT / "COMMANDER-01_restart_recovery.csv", restart_rows)
-    failover_rows, failover_ok, max_detection, max_recovery = run_failover_rounds()
+    failover_rows, demo_completed, max_detection, max_recovery = run_failover_rounds()
     write_csv(OUT / "COMMANDER-01_failover_timeline.csv", failover_rows)
     health_after = health_snapshot()
     write_json(OUT / "COMMANDER-01_health_before_after.json", {"before": health_before, "after": health_after})
     health_ok = all(item.get("ok") for item in health_before.values()) and all(item.get("ok") for item in health_after.values())
     inventory_ok = len(inventory_rows) >= 5
     skills_ok = len(skill_rows) >= 5
-    status = "PASS" if all([inventory_ok, workflow_ok, skills_ok, health_ok, restart_ok, not duplicate, failover_ok]) else "PARTIAL_PASS"
+    timing_ok = (max_detection is not None and max_recovery is not None
+                 and 0 <= max_detection <= 3 and 0 <= max_recovery <= 3)
+    status = "PASS" if all([inventory_ok, workflow_ok, skills_ok, health_ok, restart_ok, not duplicate, demo_completed, timing_ok]) else "PARTIAL_PASS"
     result = {
         "test_case": "TEST-COMMANDER-01",
         "status": status,
@@ -966,7 +973,9 @@ def run_commander() -> dict[str, Any]:
             "health_before_after_ok": health_ok,
             "restart_recovery_verified": restart_ok,
             "completed_activity_duplicate_execution": duplicate,
-            "real_primary_backup_failover_success": failover_ok,
+            "failover_demo_completion_reported": demo_completed,
+            "real_primary_backup_failover_success": demo_completed and timing_ok,
+            "failover_timing_status": "BLOCKED" if max_detection is None or max_recovery is None else ("PASS" if timing_ok else "FAIL"),
             "max_failure_detection_cycles": max_detection,
             "max_recovery_cycles": max_recovery,
         },

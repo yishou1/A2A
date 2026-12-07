@@ -79,6 +79,10 @@ class PackageReport:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Accept all A2A algorithm packages.")
     parser.add_argument(
+        "--resource-audit", action="store_true",
+        help="Only audit declared resources in versioned cards; write resource_audit.json and exit 1 for gaps.",
+    )
+    parser.add_argument(
         "--runtime",
         action="store_true",
         help="Execute ONNX models and call already-running HTTP services.",
@@ -673,6 +677,16 @@ def main() -> int:
         print("--forbid-fallback requires --runtime.", file=sys.stderr)
         return 2
     packages = discover_packages(args)
+    if args.resource_audit:
+        if args.runtime or args.algolib or args.forbid_fallback:
+            print("--resource-audit is an offline card-only check.", file=sys.stderr)
+            return 2
+        if __package__:
+            from .card_resource_audit import write_resource_audit
+        else:
+            from card_resource_audit import write_resource_audit
+        return write_resource_audit(packages, ROOT, args.report_dir, args.algorithm)
+
     if not packages:
         print("No matching algorithm packages found.", file=sys.stderr)
         return 2

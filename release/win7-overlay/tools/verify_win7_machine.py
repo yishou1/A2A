@@ -5,6 +5,7 @@ import argparse
 import ctypes
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import platform
 import subprocess
@@ -24,6 +25,66 @@ report = {"timestamp_utc": datetime.now(timezone.utc).isoformat(), "host": platf
 def save() -> None:
     DESTINATION.parent.mkdir(parents=True, exist_ok=True)
     DESTINATION.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def workstation_family(version, build):
+    if version.product_type != 1:  # VER_NT_WORKSTATION
+        return "Windows Server"
+    major, minor, _ = version.platform_version
+    if (major, minor) == (6, 1):
+        return "Windows 7"
+    if (major, minor) == (10, 0):
+        if build >= 22000:
+            return "Windows 11"
+        if build >= 10240:
+            return "Windows 10"
+    return "other Windows"
+
+
+def host_inventory():
+    host = {"system": platform.system(), "machine": platform.machine(),
+            "process_bits": ctypes.sizeof(ctypes.c_void_p) * 8,
+            "is_windows7_sp1_x64": False}
+    if sys.platform != "win32":
+        return host
+    import winreg
+
+    version = sys.getwindowsversion()
+    build = version.platform_version[2]
+    # Windows 10 enablement packages can have a newer registered build than kernel32.dll.
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as key:
+            build = int(winreg.QueryValueEx(key, "CurrentBuildNumber")[0])
+    except (OSError, ValueError, TypeError):
+        pass
+    family = workstation_family(version, build)
+    host.update(family=family, build=build, platform_version=list(version.platform_version),
+                product_type=version.product_type, service_pack_major=version.service_pack_major)
+    host["is_windows7_sp1_x64"] = (family == "Windows 7" and build == 7601 and
+                                   version.service_pack_major >= 1 and host["process_bits"] == 64 and
+                                   host["machine"].lower() in {"amd64", "x86_64"})
+    sdk_roots = set()
+    registry_errors = []
+    for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows Kits\Installed Roots",
+                                0, winreg.KEY_READ | view) as key:
+                sdk_roots.add(Path(winreg.QueryValueEx(key, "KitsRoot81")[0]))
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            registry_errors.append({"view": view, "error": str(exc)})
+    program_files = os.environ.get("ProgramFiles(x86)") or os.environ.get("ProgramFiles")
+    if program_files:
+        sdk_roots.add(Path(program_files) / "Windows Kits" / "8.1")
+    host["sdk81_files"] = [
+        {"root": str(root), "um_header": (root / "Include/um/Windows.h").is_file(),
+         "x64_import_library": (root / "Lib/winv6.3/um/x64/kernel32.lib").is_file()}
+        for root in sorted(sdk_roots)
+    ]
+    if registry_errors:
+        host["sdk81_registry_errors"] = registry_errors
+    return host
 
 
 def check(name, operation):
@@ -182,12 +243,25 @@ def management_page():
 
 
 def main() -> int:
+    global DESTINATION
     parser = argparse.ArgumentParser()
     parser.add_argument("--build-host", action="store_true")
+    parser.add_argument("--host-only", action="store_true",
+                        help="Write machine and SDK inventory without running any application checks.")
+    parser.add_argument("--report", type=Path, help="Override the JSON output path.")
     args = parser.parse_args()
-    version = sys.getwindowsversion()
-    target = (version.major, version.minor) == (6, 1) and version.build >= 7601 and ctypes.sizeof(ctypes.c_void_p) == 8
+    default_name = "host-inventory.json" if args.host_only else "win7-machine-check.json"
+    DESTINATION = args.report or ROOT / "data/validation" / default_name
+    host = host_inventory()
+    target = host["is_windows7_sp1_x64"]
     report["is_windows7_sp1_x64"] = target
+    report["host_inventory"] = host
+    report["windows7_execution_verified"] = False
+    if args.host_only or sys.platform != "win32":
+        report["scope"] = "host inventory only"
+        save()
+        print(str(DESTINATION), flush=True)
+        return 0 if args.host_only else 1
     save()
     check("Python、原生推理依赖及运行库加载", runtime_imports)
     check("私有兼容库及真实 CPU 模型推理", private_fallbacks)

@@ -4,5 +4,7 @@ amos-platform/static/assets/scenarios/**/*.svg text eol=lf
 *.bat text eol=crlf
 # Model provenance checks hash reference CSV bytes across Windows/Linux deployments.
 *.csv text eol=lf
+algorithmrepo/models/federated_fedavg_reference_weights.json text eol=lf
+commander/models/federated_fedavg_reference_weights.json text eol=lf
 acceptance/public_data/**/*.data -text
 acceptance/public_data/**/*.names -text

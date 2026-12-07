@@ -31,18 +31,6 @@ if ! command -v conda &> /dev/null; then
     exit 1
 fi
 
-# 激活虚拟环境
-echo "正在激活 synapserag 虚拟环境..."
-source ~/miniconda3/etc/profile.d/conda.sh 2>/dev/null || source /home/yl/yl/shiheng/shiheng/miniconda3/etc/profile.d/conda.sh 2>/dev/null || true
-
-# 检查是否成功激活
-if ! conda activate synapserag 2>/dev/null; then
-    echo "⚠️  警告: 无法激活 conda 环境，尝试直接使用 Python..."
-    PYTHON_CMD="/home/yl/yl/shiheng/shiheng/miniconda3/envs/synapserag/bin/python"
-else
-    PYTHON_CMD="python"
-fi
-
 # 检查数据集文件是否存在
 CORPUS_FILE="reproduce/dataset/${DATASET}_corpus.json"
 if [ ! -f "$CORPUS_FILE" ]; then
@@ -58,7 +46,7 @@ echo ""
 echo "开始执行 Claude OpenIE 处理..."
 echo ""
 
-$PYTHON_CMD main.py \
+conda run --no-capture-output -n synapserag python main.py \
   --dataset "$DATASET" \
   --llm_name "requests/claude-opus-4-5-20251101" \
   --llm_base_url "https://www.openclaudecode.cn/v1" \

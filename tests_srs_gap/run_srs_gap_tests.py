@@ -24,6 +24,9 @@ import requests
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT))
+from algorithmrepo.scripts.card_resource_audit import bandwidth_declaration, resource_columns
+
 OUT_ROOT = ROOT / "tests_srs_gap" / "A2A_AMOS_SRS_Gap_Test_Results"
 LOG_DIR = OUT_ROOT / "logs"
 ALGOLIB = "http://127.0.0.1:8088"
@@ -217,16 +220,12 @@ def run_srs01(algorithms: list[dict[str, Any]]) -> dict[str, Any]:
     out = OUT_ROOT / "TEST-SRS-01"
     candidate_rows: list[dict[str, Any]] = []
     for card in algorithms:
-        req = card.get("resource_requirements") or {}
         perf = card.get("performance") or {}
         candidate_rows.append({
             "algorithm_id": card.get("algorithm_id"),
             "version": card.get("version"),
             "task_family": card.get("task_family"),
-            "params": model_profile(card, "parameter_count"),
-            "flops": model_profile(card, "flops"),
-            "bandwidth_requirement": (card.get("constraints") or {}).get("max_request_bytes"),
-            "compute_resource": compact(req),
+            **resource_columns(card),
             "accuracy_or_quality": perf.get("primary_score"),
             "quality_metric": perf.get("primary_metric"),
             "backend": card.get("backend_type"),
@@ -286,7 +285,7 @@ def run_srs01(algorithms: list[dict[str, Any]]) -> dict[str, Any]:
                 "candidate_algorithm": item.get("algorithm_id"),
                 "params": model_profile(card, "parameter_count"),
                 "flops": model_profile(card, "flops"),
-                "bandwidth_requirement": (card.get("constraints") or {}).get("max_request_bytes"),
+                "bandwidth_requirement": bandwidth_declaration(card),
                 "candidate_score": item.get("score", ""),
                 "selected": True,
                 "selection_reason": item.get("reason", ""),
@@ -533,7 +532,14 @@ def run_srs03() -> dict[str, Any]:
         output = proc.stdout + "\n" + proc.stderr
         log_file.write_text("COMMAND: " + " ".join(cmd) + "\n\n" + output, encoding="utf-8", errors="replace")
         no_idle = "No idle real_heartbeat agent discovered" in output
-        status = "PASS" if proc.returncode == 0 else ("FAIL_NO_IDLE_BACKUP_DISCOVERED" if no_idle else "FAIL")
+        # This collector has no correlated fault, detection, or recovery
+        # timestamps. A successful child process supplies no timing verdict.
+        if no_idle:
+            status = "BLOCKED_NO_IDLE_BACKUP_DISCOVERED"
+        elif proc.returncode == 0:
+            status = "BLOCKED_MISSING_TIMELINE"
+        else:
+            status = "FAIL"
         rows.append({
             "round": round_no,
             "heartbeat_interval_s": heartbeat_interval,
@@ -551,22 +557,22 @@ def run_srs03() -> dict[str, Any]:
     after = get_nacos_hosts(False)
     write_json(out / "nacos_after.json", after)
     write_json(out / "topology_before_after.json", {"before_count": len(before), "after_count": len(after), "before": before, "after": after})
-    duplicate_rows = [{"round": row["round"], "duplicate_command": "not reached", "duplicate_evidence": "not reached", "duplicate_resource_mutation": "not reached", "status": "NOT_EVALUATED_FAILOVER_NOT_REACHED"} for row in rows]
+    duplicate_rows = [{"round": row["round"], "duplicate_command": "", "duplicate_evidence": "", "duplicate_resource_mutation": "", "status": "NOT_EVALUATED"} for row in rows]
     write_csv(out / "duplicate_side_effect_check.csv", duplicate_rows)
     restart_csv = OUT_ROOT / "TEST-SRS-03" / "commander_restart_resume.csv"
-    write_csv(restart_csv, [{"workflow_id": "", "checkpoint_captured": False, "resume_called": False, "continued_after_restart": False, "status": "NOT_EXECUTED_MAIN_FAILOVER_FAILED_FIRST"}])
-    write_json(out / "workflow_trace.json", {"failover_trace": trace_lines, "restart_resume": "not executed because primary/backup failover setup failed"})
-    passed = all(row["status"] == "PASS" for row in rows)
+    write_csv(restart_csv, [{"workflow_id": "", "checkpoint_captured": False, "resume_called": False, "continued_after_restart": False, "status": "NOT_EXECUTED"}])
+    write_json(out / "workflow_trace.json", {"failover_trace": trace_lines, "restart_resume": "not executed"})
     result = {
         "test_case": "TEST-SRS-03",
-        "status": "PASS" if passed else "FAIL",
+        "status": "FAIL" if any(row["status"] == "FAIL" for row in rows) else "BLOCKED",
         "checks": {
-            "primary_backup_instances_prepared": any("real_heartbeat" in compact(host) for host in before + after),
-            "three_failover_rounds_passed": passed,
+            "matching_registry_entry_seen": any("real_heartbeat" in compact(host) for host in before + after),
+            "primary_backup_instances_prepared": None,
+            "three_failover_rounds_passed": False,
             "max_detection_cycles": None,
             "max_recovery_cycles": None,
             "commander_restart_resume_continued": False,
-            "duplicate_side_effect": "not reached",
+            "duplicate_side_effect": "not evaluated",
         },
     }
     write_json(out / "result.json", result)

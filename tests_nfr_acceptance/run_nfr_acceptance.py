@@ -20,6 +20,9 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT))
+from algorithmrepo.scripts.card_resource_audit import resource_columns
+
 OUT = ROOT / "test_results_nfr"
 LOGS = OUT / "logs"
 ZIP_PATH = ROOT / "A2A_AMOS_NFR_test_results.zip"
@@ -250,13 +253,17 @@ def function_points_for_card(card: dict[str, Any]) -> list[str]:
 
 
 def evidence_path_for_card(card: dict[str, Any], registry_path: Path | None) -> str:
+    if registry_path:
+        # The report reads the embedded card from this exact registry snapshot.
+        return str(registry_path.relative_to(ROOT))
     aid = str(card.get("algorithm_id") or "")
+    version = str(card.get("version") or "")
+    if not aid or not version or any(Path(v).name != v or v == ".." for v in (aid, version)):
+        return ""
     for base in [ROOT / "commander" / "examples", ROOT / "algorithmrepo" / "examples"]:
-        path = base / aid / "1.0.0" / "algorithm_card.yaml"
+        path = base / aid / version / "algorithm_card.yaml"
         if path.is_file():
             return str(path.relative_to(ROOT))
-    if registry_path:
-        return str(registry_path.relative_to(ROOT))
     return ""
 
 
@@ -347,41 +354,64 @@ def collect_environment() -> dict[str, Any]:
 
 def nfr01(registry_entries: list[dict[str, Any]], registry_path: Path | None) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for entry in registry_entries:
-        card = card_from_entry(entry)
-        aid = str(card.get("algorithm_id") or "").strip()
-        if not aid or aid in seen:
+    seen: set[tuple[str, str, str]] = set()
+    identity_issues = []
+    missing_attribute_rows = []
+    key_fields = ("algorithm_id", "version", "backend_type")
+    for index, entry in enumerate(registry_entries):
+        if not isinstance(entry, dict):
+            identity_issues.append({"entry": index, "reason": "registry entry is not an object"})
             continue
-        seen.add(aid)
+        card = card_from_entry(entry)
+        identity = tuple(str(card.get(name) or "").strip() for name in key_fields)
+        aid, version, backend = identity
+        registry_key = entry.get("key")
+        if not all(identity):
+            identity_issues.append({"entry": index, "card": identity, "reason": "incomplete card identity"})
+            continue
+        if registry_key is not None and (
+            not isinstance(registry_key, dict)
+            or any(registry_key.get(name) != value for name, value in zip(key_fields, identity))
+        ):
+            identity_issues.append({"entry": index, "card": identity, "reason": "registry key differs from card"})
+            continue
+        if identity in seen:
+            identity_issues.append({"entry": index, "card": identity, "reason": "duplicate registry identity"})
+            continue
+        seen.add(identity)
         categories = classify_algorithm(card)
-        profile = card.get("model_profile") if isinstance(card.get("model_profile"), dict) else {}
-        resource = card.get("resource_requirements") if isinstance(card.get("resource_requirements"), dict) else {}
+        columns = resource_columns(card)
+        missing = [field for field, value in columns.items() if value == ""]
+        if missing:
+            missing_attribute_rows.append({"algorithm_id": aid, "version": version, "backend_type": backend, "missing": missing})
         runtime = ((card.get("machine_spec") or {}).get("runtime") or {}) if isinstance(card.get("machine_spec"), dict) else {}
-        max_request_bytes = ((card.get("constraints") or {}).get("max_request_bytes") if isinstance(card.get("constraints"), dict) else None)
         fps = function_points_for_card(card)
+        registration = entry.get("status") if isinstance(entry.get("card"), dict) else None
+        if registration is None and isinstance(entry.get("active"), bool):
+            registration = "active" if entry["active"] else "inactive"
         rows.append({
             "algorithm_id": aid,
-            "version": card.get("version") or "1.0.0",
-            "active": str(card.get("status") or entry.get("active") or "registered"),
+            "version": version,
+            "backend_type": backend,
+            "active": registration or "unknown",
             "pretrained_or_model_backed": model_backed(card),
             "category": ";".join(categories),
             "model_file_or_service": runtime.get("endpoint") or (card.get("provenance") or {}).get("model_artifact_ref") or card.get("backend_type") or "",
-            "params": profile.get("parameter_count") or profile.get("parameter_count_text") or "",
-            "flops": profile.get("flops") if profile.get("flops") is not None else profile.get("flops_text", ""),
-            "bandwidth_requirement": max_request_bytes or "",
-            "compute_resource": f"cpu>={resource.get('min_cpu_cores','')};mem_mb>={resource.get('min_memory_mb','')};gpu>={resource.get('min_gpu_count','')};vram_mb>={resource.get('min_vram_mb','')}",
+            **columns,
             "supported_function_points": ";".join(fps),
             "evidence_file": evidence_path_for_card(card, registry_path),
         })
     write_csv(OUT / "NFR-01_model_catalog.csv", rows, [
         "algorithm_id", "version", "active", "pretrained_or_model_backed", "category",
         "model_file_or_service", "params", "flops", "bandwidth_requirement",
-        "compute_resource", "supported_function_points", "evidence_file",
+        "compute_resource", "supported_function_points", "evidence_file", "backend_type",
     ])
 
     fp_rows: list[dict[str, Any]] = []
-    algorithms = {row["algorithm_id"]: row for row in rows}
+    # Legacy category and coverage counts use one row per logical algorithm.
+    algorithms = {}
+    for row in rows:
+        algorithms.setdefault(row["algorithm_id"], row)
     for fp in REQUIRED_FUNCTION_POINTS:
         algos, role = FUNCTION_POINT_HINTS[fp]
         found = [aid for aid in algos if aid in algorithms]
@@ -398,29 +428,18 @@ def nfr01(registry_entries: list[dict[str, Any]], registry_path: Path | None) ->
     ])
 
     category_counts: dict[str, int] = {"基础算法": 0, "知识增强": 0, "多域分布式协同": 0, "闭环支撑": 0}
-    for row in rows:
+    for row in algorithms.values():
         for cat in str(row["category"]).split(";"):
             if cat in category_counts:
                 category_counts[cat] += 1
-    model_backed_count = sum(1 for row in rows if str(row["pretrained_or_model_backed"]) == "True")
+    model_backed_count = sum(1 for row in algorithms.values() if row["pretrained_or_model_backed"])
     covered_fp = sum(1 for row in fp_rows if row["discoverable"])
-    missing_attribute_rows = [
-        {
-            "algorithm_id": row["algorithm_id"],
-            "missing": [
-                key
-                for key in ["params", "flops", "bandwidth_requirement", "compute_resource"]
-                if str(row.get(key, "")).strip() == ""
-            ],
-        }
-        for row in rows
-        if any(
-            str(row.get(key, "")).strip() == ""
-            for key in ["params", "flops", "bandwidth_requirement", "compute_resource"]
-        )
-    ]
     summary = {
-        "unique_algorithm_count": len(rows),
+        "unique_algorithm_count": len(algorithms),
+        "registry_key_count": len(rows),
+        "confirmed_active_key_count": sum(row["active"] == "active" for row in rows),
+        "unknown_registration_key_count": sum(row["active"] == "unknown" for row in rows),
+        "registry_identity_issues": identity_issues,
         "pretrained_or_model_backed_count": model_backed_count,
         "category_counts": category_counts,
         "function_points_covered": covered_fp,
@@ -438,6 +457,7 @@ def nfr01(registry_entries: list[dict[str, Any]], registry_path: Path | None) ->
         and category_counts["闭环支撑"] >= 3
         and covered_fp >= 28
         and not missing_attribute_rows
+        and not identity_issues
     ) else "FAIL"
     result = {
         "case_id": "NFR-01",
@@ -735,6 +755,18 @@ def nfr08(env: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def read_quality_source(path: Path) -> str:
+    data = path.read_bytes()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        if path.suffix.lower() not in {".bat", ".cmd", ".ps1"}:
+            raise
+        return data.decode("gb18030")
+
+
 def nfr09(registry_entries: list[dict[str, Any]]) -> dict[str, Any]:
     modules = [
         ("commander/services/a2a_algorithms_common", "shared algorithm service predictors"),
@@ -749,10 +781,10 @@ def nfr09(registry_entries: list[dict[str, Any]]) -> dict[str, Any]:
         p = ROOT / rel
         review_rows.append({
             "module": rel,
-            "exists": p.exists(),
+            "exists": p.is_dir(),
             "purpose": purpose,
-            "standard_interface_evidence": "algorithm_card/schema/registry" if "algorithm" in purpose or "skill" in purpose else "service/API module",
-            "finding": "",
+            "standard_interface_evidence": "",
+            "finding": "Manual interface and readability review pending." if p.is_dir() else "Module missing.",
         })
     write_csv(OUT / "NFR-09_modularity_review.csv", review_rows, [
         "module", "exists", "purpose", "standard_interface_evidence", "finding",
@@ -764,29 +796,39 @@ def nfr09(registry_entries: list[dict[str, Any]]) -> dict[str, Any]:
         selected.append(str(card.get("algorithm_id") or ""))
     reuse = {
         "selected_algorithms": selected,
-        "copy_to_temp_registry": "static_copy_check",
+        "copy_to_temp_registry": "not_tested",
         "dynamic_reregister_and_run": "blocked_services_offline",
-        "core_scheduler_modified": False,
-        "notes": "Product code was not modified in accordance with the task book.",
+        "core_scheduler_modified": None,
+        "notes": "This scan inventories files. It does not copy packages or compare scheduler revisions.",
     }
     write_json(OUT / "NFR-09_reuse_portability_test.json", reuse)
 
     findings = []
-    patterns = [r"[A-Za-z]:\\", r"/mnt/c/", r"/home/", r"/Users/"]
-    for base in ["commander", "algorithmrepo", "amos-platform", "scripts"]:
-        for path in (ROOT / base).rglob("*"):
-            if not path.is_file() or path.suffix.lower() not in {".py", ".sh", ".ps1", ".cpp", ".hpp", ".h", ".json", ".yaml", ".yml"}:
+    # Match a drive letter at a token boundary. For example, the end of
+    # "status:" followed by an escaped newline in source is not a drive.
+    path_literal = re.compile(r"(?<![\w%])(?:[A-Za-z]:[\\/]|/mnt/[A-Za-z]/|/home/|/Users/)")
+    unreadable = []
+    scanned_files = 0
+    extensions = {".py", ".sh", ".ps1", ".cmd", ".bat", ".cpp", ".hpp", ".h", ".json", ".yaml", ".yml"}
+    for base in ["commander", "algorithmrepo", "amos-platform", "scripts", "release/win7-overlay"]:
+        if not (ROOT / base).is_dir():
+            unreadable.append(base)
+            continue
+        for path in sorted((ROOT / base).rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in extensions:
                 continue
             if "static/vendor" in str(path).replace("\\", "/"):
                 continue
             try:
-                text = path.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
+                text = read_quality_source(path)
+            except (OSError, UnicodeError):
+                unreadable.append(path.relative_to(ROOT).as_posix())
                 continue
+            scanned_files += 1
             for lineno, line in enumerate(text.splitlines(), 1):
-                if any(re.search(pat, line) for pat in patterns):
+                if path_literal.search(line):
                     findings.append({
-                        "file": str(path.relative_to(ROOT)),
+                        "file": path.relative_to(ROOT).as_posix(),
                         "line": lineno,
                         "pattern": "absolute_path_like",
                         "snippet": line.strip()[:300],
@@ -799,9 +841,14 @@ def nfr09(registry_entries: list[dict[str, Any]]) -> dict[str, Any]:
         "requirement_sections": NFR_REQUIREMENTS["NFR-09"],
         "status": "BLOCKED" if reuse["dynamic_reregister_and_run"].startswith("blocked") else "PASS",
         "criteria": {"static_boundary_scan": True, "dynamic_reuse_run_required": True},
-        "measurements": {"modules_reviewed": len(review_rows), "hardcoded_path_like_findings": len(findings), "dynamic_reuse_runs": 0},
+        "measurements": {
+            "modules_inventoried": sum(row["exists"] for row in review_rows),
+            "modules_reviewed": 0, "scanned_files": scanned_files,
+            "unreadable": unreadable, "hardcoded_path_like_findings": len(findings),
+            "dynamic_reuse_runs": 0,
+        },
         "evidence": ["NFR-09_modularity_review.csv", "NFR-09_reuse_portability_test.json", "NFR-09_hardcoded_dependency_findings.csv"],
-        "notes": "Static review completed; dynamic re-registration/run requires online AlgoLib services.",
+        "notes": "Path literals require inspection. The module inventory records presence only. Dynamic reuse is pending.",
     }
     write_json(OUT / "NFR-09_result.json", result)
     return result

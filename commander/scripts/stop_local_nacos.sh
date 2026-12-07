@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-RUNTIME_DIR="${A2A_RUNTIME_DIR:-/home/dell/.local/a2a-runtime}"
+RUNTIME_DIR="${A2A_RUNTIME_DIR:-${HOME}/.local/a2a-runtime}"
 JAVA_HOME="${JAVA_HOME:-$RUNTIME_DIR/jdk}"
 NACOS_HOME="${NACOS_HOME:-$RUNTIME_DIR/nacos}"
 PID_FILE="$NACOS_HOME/logs/a2a-nacos.pid"
