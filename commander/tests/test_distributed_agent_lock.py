@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import multiprocessing
+import os
 import time
 import unittest
 from uuid import uuid4
@@ -10,7 +12,19 @@ from commander_agent.agent_leases import AgentLeaseManager
 from commander_agent.distributed_lock import RedisDistributedLock
 
 
-REDIS_URL = "redis://127.0.0.1:6379/0"
+REDIS_URL = os.getenv("A2A_TEST_REDIS_URL", "redis://127.0.0.1:6379/0")
+FIXTURE_RESOURCE = "fixture-document-write"
+
+
+def compete_for_fixture_lock(redis_url, prefix, connection):
+    backend = RedisDistributedLock(redis_url, key_prefix=prefix)
+    try:
+        with connection:
+            connection.send(backend.acquire(FIXTURE_RESOURCE) is not None)
+            if connection.poll(10) and connection.recv() == "retry":
+                connection.send(backend.acquire(FIXTURE_RESOURCE) is not None)
+    finally:
+        backend.close()
 
 
 class StaleDiscoveryRegistry:
@@ -46,7 +60,9 @@ class StatusAwareRegistry(StaleDiscoveryRegistry):
 class DistributedAgentLockTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.redis = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+        cls.redis = redis.Redis.from_url(
+            REDIS_URL, decode_responses=True, socket_connect_timeout=2, socket_timeout=2,
+        )
         try:
             cls.redis.ping()
         except redis.RedisError as exc:
@@ -91,6 +107,31 @@ class DistributedAgentLockTest(unittest.TestCase):
         replacement = second.acquire_one("recon", "wf-2", "wf-2:recon")
         self.assertIsNotNone(replacement)
         second.release(replacement)
+
+    def test_cross_process_fixture_lock_excludes_competitor_until_release(self):
+        owner = self.backend(ttl=10, renew=2)
+        handle = owner.acquire(FIXTURE_RESOURCE)
+        self.assertIsNotNone(handle)
+        context = multiprocessing.get_context("spawn")
+        parent, child = context.Pipe()
+        process = context.Process(target=compete_for_fixture_lock, args=(REDIS_URL, self.prefix, child))
+        with parent, child:
+            process.start()
+            child.close()
+            try:
+                self.assertTrue(parent.poll(8), "Contender did not report its first attempt")
+                self.assertFalse(parent.recv())
+                self.assertTrue(owner.release(handle))
+                parent.send("retry")
+                self.assertTrue(parent.poll(8), "Contender did not report its retry")
+                self.assertTrue(parent.recv())
+                process.join(5)
+                self.assertEqual(process.exitcode, 0)
+            finally:
+                if process.is_alive():
+                    process.terminate()
+                    process.join(5)
+                process.close()
 
     def test_expired_owner_cannot_delete_a_new_owners_lock(self):
         old_backend = self.backend(ttl=1.0, renew=0.2)

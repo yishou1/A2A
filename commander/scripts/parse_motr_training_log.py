@@ -67,9 +67,8 @@ def main() -> int:
     parser.add_argument(
         "--log",
         type=Path,
-        default=Path(
-            r"C:\Users\33840\.cursor\projects\d-a2a-project-A2A-main\terminals\408052.txt"
-        ),
+        required=True,
+        help="Path to the recorded training log (relative paths are resolved from commander/).",
     )
     parser.add_argument(
         "--output",

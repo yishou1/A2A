@@ -48,6 +48,100 @@ def process_modes(root, algorithm):
         return {'error': str(exc)}
 
 
+def resource_profile_gaps(card):
+    model = card.get('model_profile') or {}
+    resources = card.get('resource_requirements') or {}
+    required = {
+        'model_profile.parameter_count': (model, ('parameter_count', 'parameter_count_text')),
+        'model_profile.flops': (model, ('flops', 'flops_text')),
+        'resource_requirements.min_cpu_cores': (resources, ('min_cpu_cores',)),
+        'resource_requirements.min_gpu_count': (resources, ('min_gpu_count',)),
+        'resource_requirements.min_memory_mb': (resources, ('min_memory_mb',)),
+        'resource_requirements.min_bandwidth_mbps': (resources, ('min_bandwidth_mbps', 'bandwidth_mbps')),
+    }
+    return [
+        label for label, (section, fields) in required.items()
+        if not any(section.get(field) is not None and section[field] != '' for field in fields)
+    ]
+
+
+def training_script_check(root, package_root, metadata):
+    if 'training_script' not in metadata and 'training_script_sha256' not in metadata:
+        return None
+    script = metadata.get('training_script')
+    expected = metadata.get('training_script_sha256')
+    target = (package_root / script).resolve() if script else None
+    present = target is not None and target.is_relative_to(package_root) and target.is_file()
+    actual = hashlib.sha256(target.read_bytes()).hexdigest() if present else None
+    return {
+        'path': str(target.relative_to(root)) if target is not None and target.is_relative_to(root) else script,
+        'present': present,
+        'sha256_matches': present and isinstance(expected, str) and actual == expected.lower(),
+    }
+
+
+def function_mapping_coverage(catalog, cards):
+    by_id = {entry['function_id']: entry for entry in catalog}
+    covered, handoffs, invalid = set(), set(), []
+    for path, card in cards:
+        for mapping in card.get('operational_functions') or []:
+            function_id = mapping.get('function_id')
+            canonical = by_id.get(function_id)
+            matches = canonical and all(
+                mapping.get(field) == canonical[field] for field in ('function_code', 'function_name')
+            )
+            role = mapping.get('role', 'primary')
+            level = mapping.get('coverage_level', 'full')
+            if (not matches or role not in {'primary', 'supporting', 'orchestrator', 'handoff'}
+                    or level not in {'full', 'partial', 'advisory', 'external_handoff'}):
+                invalid.append({'path': path, 'function_id': function_id})
+                continue
+            covered.add(function_id)
+            if role == 'handoff' and level == 'external_handoff':
+                handoffs.add(function_id)
+    return {
+        'catalog_count': len(by_id), 'covered_count': len(covered),
+        'missing_ids': sorted(by_id.keys() - covered),
+        'external_handoff_ids': sorted(handoffs),
+        'invalid_declarations': invalid,
+    }
+
+
+def audit_catalog(root):
+    cards, training_scripts, mapping_coverage = [], {}, {}
+    for package in ('algorithmrepo', 'commander'):
+        package_root = root / package
+        declarations = []
+        for path in sorted((package_root / 'examples').glob('*/*/algorithm_card.yaml')):
+            card = yaml.safe_load(path.read_text(encoding='utf-8'))
+            relative_path = path.relative_to(root).as_posix()
+            declarations.append((relative_path, card))
+            cards.append({
+                'path': relative_path, 'algorithm_id': card['algorithm_id'],
+                'version': str(card['version']), 'card_status': card.get('status'),
+                'resource_profile_gaps': resource_profile_gaps(card),
+            })
+        for directory in ('models', 'examples'):
+            for path in sorted((package_root / directory).rglob('*.metadata.json')):
+                metadata = json.loads(path.read_text(encoding='utf-8'))
+                check = training_script_check(root, package_root, metadata)
+                if check is not None:
+                    training_scripts[str(path.relative_to(root))] = check
+        catalog_path = package_root / 'config/operational_function_catalog.yaml'
+        catalog = yaml.safe_load(catalog_path.read_text(encoding='utf-8'))['functions']
+        mapping_coverage[package] = {
+            'catalog_path': catalog_path.relative_to(root).as_posix(),
+            'version_1_0_0': function_mapping_coverage(
+                catalog, [(path, card) for path, card in declarations if str(card['version']) == '1.0.0'],
+            ),
+            'all_versions': function_mapping_coverage(catalog, declarations),
+        }
+    return {
+        'catalog_cards': cards, 'training_scripts': training_scripts,
+        'function_mapping_coverage': mapping_coverage,
+    }
+
+
 def inspect_package(root, card_path, active):
     card = yaml.safe_load(card_path.read_text())
     algorithm = card['algorithm_id']
@@ -55,6 +149,7 @@ def inspect_package(root, card_path, active):
     result = {'algorithm_id': algorithm, 'version': str(card['version']),
               'backend': card['backend_type'], 'card_status': card.get('status'),
               'registered_active': algorithm in active,
+              'resource_profile_gaps': resource_profile_gaps(card),
               'correctness': 'NOT_EVALUATED: no labeled representative evaluation was performed'}
     result['declared_usage_limits'] = (card.get('agent_card') or {}).get('when_not_to_use', [])
     result['contract_fixture'] = algorithm == 'onnx_text_classifier'
@@ -91,9 +186,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--require-real', action='store_true', help='Fail unless every package has a checked real/deterministic path and a real native ONNX backend.')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--catalog-only', action='store_true', help='Check local catalog fields and script hashes without contacting services.')
+    mode.add_argument('--require-real', action='store_true', help='Fail unless every package has a checked real/deterministic path and a real native ONNX backend.')
     args = parser.parse_args()
-    root = args.root
+    root = args.root.resolve()
+    if args.catalog_only:
+        report = audit_catalog(root)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+        return
     registry = get_json('http://127.0.0.1:8088/algorithms?active_only=true')
     if 'error' in registry or not isinstance((registry.get('body') or {}).get('algorithms'), list):
         raise SystemExit(f'Cannot establish active algorithm inventory: {registry}')
@@ -110,6 +212,9 @@ def main():
                 metadata = json.loads(path.read_text())
                 provenance[key] = metadata
                 checks = {}
+                training = training_script_check(root, base.parent, metadata)
+                if training is not None:
+                    checks['training_script'] = training
                 for field, hash_field in (('artifact_path', 'artifact_sha256'),
                                           ('generator_source', 'generator_source_sha256')):
                     if metadata.get(field) and metadata.get(hash_field):

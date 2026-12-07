@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 import platform
 import re
@@ -14,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -284,12 +286,14 @@ def collect_environment() -> dict[str, Any]:
     git_commit = run(["git", "rev-parse", "HEAD"])["output"].strip()
     git_branch = run(["git", "branch", "--show-current"])["output"].strip()
     git_status = run(["git", "status", "--short"])["output"]
-    docker_info = run("wsl bash -lc 'docker info >/dev/null 2>&1; echo docker_rc:$?'", timeout=20)
-    conda_info = run("wsl bash -lc 'source /home/zh/miniforge3/etc/profile.d/conda.sh 2>/dev/null || true; command -v conda || true; conda env list 2>/dev/null || true'", timeout=20)
-    start_attempt = run(
-        "wsl bash -lc 'cd /mnt/c/Users/14350/Desktop/code/zhangheng/temp_study/A2A && source /home/zh/miniforge3/etc/profile.d/conda.sh 2>/dev/null || true; bash scripts/start.sh --offline'",
-        timeout=90,
-    )
+    docker_info = run(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=20)
+    conda_info = run(["conda", "env", "list"], timeout=20)
+    # Environment collection observes the existing session. Startup evidence comes from its own test.
+    start_attempt = {
+        "returncode": None,
+        "elapsed_s": None,
+        "output": "Startup was not attempted during environment collection.",
+    }
     write_text(LOGS / "start_attempt_offline.log", start_attempt["output"])
     status_rows, status_text = service_statuses()
     write_text(LOGS / "status_after_start_attempt.log", status_text)
@@ -327,15 +331,15 @@ def collect_environment() -> dict[str, Any]:
         f"- OS: {env['os']['platform']}",
         f"- Python: `{sys.version.split()[0]}`",
         f"- CPU: {env['cpu'] or 'unknown'}",
-        f"- Docker/start status: start.sh return code {start_attempt['returncode']}",
+        f"- Docker status query exit code: {docker_info['returncode']}",
         "",
-        "## Service Status After Start Attempt",
+        "## Observed Service Status",
         "",
         "```text",
         status_text.strip(),
         "```",
         "",
-        "## Start Attempt Log",
+        "## Startup Evidence",
         "",
         "```text",
         start_attempt["output"].strip(),
@@ -343,6 +347,13 @@ def collect_environment() -> dict[str, Any]:
     ]
     write_text(OUT / "00_environment.md", "\n".join(md) + "\n")
     return env
+
+
+def declared_bandwidth_mbps(resources: dict[str, Any]) -> int | float | None:
+    value = resources.get("min_bandwidth_mbps", resources.get("bandwidth_mbps"))
+    if type(value) in (int, float) and math.isfinite(value) and value > 0:
+        return value
+    return None
 
 
 def nfr01(registry_entries: list[dict[str, Any]], registry_path: Path | None) -> dict[str, Any]:
@@ -359,6 +370,9 @@ def nfr01(registry_entries: list[dict[str, Any]], registry_path: Path | None) ->
         resource = card.get("resource_requirements") if isinstance(card.get("resource_requirements"), dict) else {}
         runtime = ((card.get("machine_spec") or {}).get("runtime") or {}) if isinstance(card.get("machine_spec"), dict) else {}
         max_request_bytes = ((card.get("constraints") or {}).get("max_request_bytes") if isinstance(card.get("constraints"), dict) else None)
+        bandwidth = declared_bandwidth_mbps(resource)
+        resource_minimums = ("min_cpu_cores", "min_memory_mb", "min_gpu_count")
+        compute_complete = all(resource.get(field) is not None for field in resource_minimums)
         fps = function_points_for_card(card)
         rows.append({
             "algorithm_id": aid,
@@ -367,16 +381,18 @@ def nfr01(registry_entries: list[dict[str, Any]], registry_path: Path | None) ->
             "pretrained_or_model_backed": model_backed(card),
             "category": ";".join(categories),
             "model_file_or_service": runtime.get("endpoint") or (card.get("provenance") or {}).get("model_artifact_ref") or card.get("backend_type") or "",
-            "params": profile.get("parameter_count") or profile.get("parameter_count_text") or "",
+            "params": profile.get("parameter_count") if profile.get("parameter_count") is not None else profile.get("parameter_count_text", ""),
             "flops": profile.get("flops") if profile.get("flops") is not None else profile.get("flops_text", ""),
-            "bandwidth_requirement": max_request_bytes or "",
+            "bandwidth_requirement": f"{bandwidth:g} Mbps" if bandwidth is not None else "",
+            "max_request_bytes": max_request_bytes,
             "compute_resource": f"cpu>={resource.get('min_cpu_cores','')};mem_mb>={resource.get('min_memory_mb','')};gpu>={resource.get('min_gpu_count','')};vram_mb>={resource.get('min_vram_mb','')}",
+            "compute_complete": compute_complete,
             "supported_function_points": ";".join(fps),
             "evidence_file": evidence_path_for_card(card, registry_path),
         })
     write_csv(OUT / "NFR-01_model_catalog.csv", rows, [
         "algorithm_id", "version", "active", "pretrained_or_model_backed", "category",
-        "model_file_or_service", "params", "flops", "bandwidth_requirement",
+        "model_file_or_service", "params", "flops", "bandwidth_requirement", "max_request_bytes",
         "compute_resource", "supported_function_points", "evidence_file",
     ])
 
@@ -404,21 +420,16 @@ def nfr01(registry_entries: list[dict[str, Any]], registry_path: Path | None) ->
                 category_counts[cat] += 1
     model_backed_count = sum(1 for row in rows if str(row["pretrained_or_model_backed"]) == "True")
     covered_fp = sum(1 for row in fp_rows if row["discoverable"])
-    missing_attribute_rows = [
-        {
-            "algorithm_id": row["algorithm_id"],
-            "missing": [
-                key
-                for key in ["params", "flops", "bandwidth_requirement", "compute_resource"]
-                if str(row.get(key, "")).strip() == ""
-            ],
-        }
-        for row in rows
-        if any(
-            str(row.get(key, "")).strip() == ""
-            for key in ["params", "flops", "bandwidth_requirement", "compute_resource"]
-        )
-    ]
+    missing_attribute_rows = []
+    for row in rows:
+        missing = [
+            field for field in ("params", "flops", "bandwidth_requirement")
+            if row[field] is None or str(row[field]).strip() == ""
+        ]
+        if not row["compute_complete"]:
+            missing.append("compute_resource")
+        if missing:
+            missing_attribute_rows.append({"algorithm_id": row["algorithm_id"], "missing": missing})
     summary = {
         "unique_algorithm_count": len(rows),
         "pretrained_or_model_backed_count": model_backed_count,
@@ -735,6 +746,48 @@ def nfr08(env: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def find_absolute_path_literals(root: Path) -> list[dict[str, Any]]:
+    patterns = re.compile(r"(?<![\w:/])[A-Za-z]:[\\/]|(?<![\w:/])/(?:mnt/[a-z]|home|Users)/")
+    skipped_dirs = {".git", ".venv", "__pycache__", "build", "dist", "node_modules", "vendor"}
+    source_suffixes = {".py", ".sh", ".ps1", ".cpp", ".hpp", ".h", ".json", ".yaml", ".yml"}
+    findings = []
+    for base in ("commander", "algorithmrepo", "amos-platform", "scripts"):
+        for directory, subdirs, files in os.walk(root / base):
+            subdirs[:] = sorted(name for name in subdirs if name not in skipped_dirs)
+            for filename in sorted(files):
+                path = Path(directory) / filename
+                if path.suffix.lower() not in source_suffixes:
+                    continue
+                relative = path.relative_to(root)
+                fixture = any(part in {"test", "tests", "fixtures", "golden_cases"} for part in relative.parts)
+                generated_evidence = (
+                    relative.parts[:3] == ("amos-platform", "figures", "ai_generated")
+                    or (base in {"commander", "algorithmrepo"} and relative.parts[1:] == ("demo", "demo_output.json"))
+                )
+                demo_configuration = (base in {"commander", "algorithmrepo"}
+                                      and relative.parts[1:] in {("demo", "pool_registry.json"), ("demo", "shared_registry.json")})
+                try:
+                    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                except OSError:
+                    continue
+                for line_number, line in enumerate(lines, 1):
+                    if not patterns.search(line):
+                        continue
+                    if line.lstrip().startswith(("#", "//", "/*", "*")):
+                        context = "comment"
+                    elif generated_evidence:
+                        context = "generated_evidence"
+                    elif demo_configuration:
+                        context = "demo_configuration"
+                    else:
+                        context = "test_or_fixture" if fixture else "source_to_review"
+                    findings.append({
+                        "file": relative.as_posix(), "line": line_number, "pattern": "absolute_path_like",
+                        "context": context, "snippet": line.strip()[:300],
+                    })
+    return findings
+
+
 def nfr09(registry_entries: list[dict[str, Any]]) -> dict[str, Any]:
     modules = [
         ("commander/services/a2a_algorithms_common", "shared algorithm service predictors"),
@@ -771,35 +824,20 @@ def nfr09(registry_entries: list[dict[str, Any]]) -> dict[str, Any]:
     }
     write_json(OUT / "NFR-09_reuse_portability_test.json", reuse)
 
-    findings = []
-    patterns = [r"[A-Za-z]:\\", r"/mnt/c/", r"/home/", r"/Users/"]
-    for base in ["commander", "algorithmrepo", "amos-platform", "scripts"]:
-        for path in (ROOT / base).rglob("*"):
-            if not path.is_file() or path.suffix.lower() not in {".py", ".sh", ".ps1", ".cpp", ".hpp", ".h", ".json", ".yaml", ".yml"}:
-                continue
-            if "static/vendor" in str(path).replace("\\", "/"):
-                continue
-            try:
-                text = path.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                continue
-            for lineno, line in enumerate(text.splitlines(), 1):
-                if any(re.search(pat, line) for pat in patterns):
-                    findings.append({
-                        "file": str(path.relative_to(ROOT)),
-                        "line": lineno,
-                        "pattern": "absolute_path_like",
-                        "snippet": line.strip()[:300],
-                    })
+    findings = find_absolute_path_literals(ROOT)
     write_csv(OUT / "NFR-09_hardcoded_dependency_findings.csv", findings, [
-        "file", "line", "pattern", "snippet",
+        "file", "line", "pattern", "context", "snippet",
     ])
     result = {
         "case_id": "NFR-09",
         "requirement_sections": NFR_REQUIREMENTS["NFR-09"],
         "status": "BLOCKED" if reuse["dynamic_reregister_and_run"].startswith("blocked") else "PASS",
         "criteria": {"static_boundary_scan": True, "dynamic_reuse_run_required": True},
-        "measurements": {"modules_reviewed": len(review_rows), "hardcoded_path_like_findings": len(findings), "dynamic_reuse_runs": 0},
+        "measurements": {
+            "modules_reviewed": len(review_rows), "hardcoded_path_like_findings": len(findings),
+            "path_findings_by_context": dict(Counter(row["context"] for row in findings)),
+            "dynamic_reuse_runs": 0,
+        },
         "evidence": ["NFR-09_modularity_review.csv", "NFR-09_reuse_portability_test.json", "NFR-09_hardcoded_dependency_findings.csv"],
         "notes": "Static review completed; dynamic re-registration/run requires online AlgoLib services.",
     }
@@ -860,11 +898,11 @@ def nfr11(env: dict[str, Any]) -> dict[str, Any]:
     rows = [
         {
             "platform": "Linux/WSL",
-            "dynamic_environment_available": True,
+            "dynamic_environment_available": any(row["status"] == "running" for row in env["service_status_rows"]),
             "startup_health_workflow_status": "BLOCKED",
-            "actual": f"start.sh --offline returncode {env['start_attempt']['returncode']}",
+            "actual": "No dedicated Linux startup test evidence",
             "evidence": "logs/start_attempt_offline.log",
-            "notes": "Docker/Nacos bootstrap unavailable in current WSL run.",
+            "notes": "Service status alone cannot establish startup, health and workflow compatibility.",
         },
         {
             "platform": "Windows 10",
@@ -1111,7 +1149,7 @@ def write_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
         f"- Function point coverage: {summary['function_point_coverage']}",
         f"- Code comment rate: {summary['comment_rate_percent']}%",
         "",
-        "Runtime-dependent NFR cases were blocked because current Docker/Nacos/Agent services could not be started in this environment. See logs/start_attempt_offline.log.",
+        "Runtime-dependent NFR cases require separate runtime evidence. See the environment and service status logs.",
     ]
     write_text(OUT / "01_nfr_summary.md", "\n".join(lines) + "\n")
     write_json(OUT / "01_nfr_summary.json", summary)

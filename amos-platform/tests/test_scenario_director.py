@@ -91,13 +91,14 @@ def test_document_requirement_ids_and_coverage_tiers_are_not_conflated() -> None
         for scenario in scenarios if scenario is not None
         for row in scenario["algorithm_coverage"]
     }
-    assert set(models) == {f"M{index:02d}" for index in range(1, 21)} - {"M08"}
-    assert {key for key, row in models.items() if row["tier"] == "core"} == (
-        {f"M{index:02d}" for index in range(1, 17)} - {"M08"}
-    )
-    assert {key for key, row in models.items() if row["tier"] == "engineering"} == {
-        "M17", "M18", "M19", "M20"
-    }
+    baseline_core = {f"M{index:02d}" for index in range(1, 17)} - {"M08"}
+    baseline_engineering = {"M17", "M18", "M19", "M20"}
+    baseline = baseline_core | baseline_engineering
+    assert baseline <= models.keys()
+    # M21 is present in the runtime catalog outside the documented M01–M20 baseline.
+    assert models.keys() - baseline == {"M21"}
+    assert {key for key in baseline if models[key]["tier"] == "core"} == baseline_core
+    assert {key for key in baseline if models[key]["tier"] == "engineering"} == baseline_engineering
     assert all(row["assigned_agents"] for row in models.values())
     assert {key for key, row in models.items() if not row["function_points"]} == {"M09", "M12"}
     assert all(row["model_id"] is None and row["version"] is None for row in models.values())
