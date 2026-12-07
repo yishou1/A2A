@@ -12,6 +12,10 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Any
 
+from .agent_recovery import build_agent_recovery
+from amos_platform.runtime.scoring import selection_observations, workflow_observations
+from amos_platform.runtime.quality_scoring import extract_quality_observations
+
 from amos_platform.data.operational_catalog import (
     SKILL_ALGORITHM_BINDINGS,
     operational_functions,
@@ -2393,6 +2397,7 @@ def build_workflow_view(
     submission_view = deepcopy(submission or {})
     agents = _build_agent_view(activities, trace_rows, submission_view)
     algorithms = _build_algorithm_view(status, work_list, trace, submission_view)
+    scoring_observations = workflow_observations(activities)
     _apply_observed_activity_durations(activities, algorithms)
     function_points = _build_function_point_view(status, work_list, trace, submission_view, algorithm_catalog)
     execution_graph = _build_execution_graph(activities, trace)
@@ -2461,11 +2466,23 @@ def build_workflow_view(
             "can_resume": state in {"failed", "error", "checkpoint_only"},
             "reason": status.get("last_error") or (status.get("detail") if status.get("error") else None),
         },
+        "agent_recovery": build_agent_recovery(
+            status.get("recovery_events") or trace, workflow_id=status.get("workflow_id"),
+            status=state, run_id=submission_run_id, current=not stale_run,
+        ),
         "agents": agents,
         "algorithms": algorithms,
         "function_points": function_points,
         "execution_graph": execution_graph,
         "activity_details": activity_details,
+        "quality_observations": extract_quality_observations(activity_details),
+        "quality_observations_collected": state == "completed" and not status.get("error"),
+        "agent_selections": selection_observations(_trace_items(trace)),
+        "scoring_observations": scoring_observations,
+        "scoring_execution_verified": bool([row for row in activities if row.get("role")]) and all(
+            row.get("status") == "skipped" or len(workflow_observations([row])) == 1
+            for row in activities if row.get("role")
+        ),
         "metrics": metrics,
         "provenance": provenance,
     }

@@ -142,10 +142,17 @@ FUNCTION_POINT_CATALOG: tuple[dict[str, Any], ...] = CANONICAL_FUNCTION_POINT_CA
 
 def functional_agents() -> list[dict[str, Any]]:
     """Return the six document-defined functional Agent types in A1-A6 order."""
+    from amos_platform.data.agent_toolboxes import definition
+    tools, _ = definition()
+    bindings = {row["agent_id"]: row for row in tools["agents"]}
     return [{**deepcopy(item), "skills": [
         {"skill_id": skill_id, **deepcopy(SKILL_ALGORITHM_BINDINGS.get(skill_id, {}))}
         for skill_id in item.get("skill_ids", [])
-    ], "planned": True} for item in FUNCTIONAL_AGENT_CATALOG]
+    ], "planned": True, "algorithm_toolbox": {
+        "algorithm_ids": list(bindings[item["agent_id"]]["algorithm_ids"]),
+        "configured_count": len(bindings[item["agent_id"]]["algorithm_ids"]),
+        "minimum_algorithms": tools["minimum_algorithms"], "shared_library": True,
+    }} for item in FUNCTIONAL_AGENT_CATALOG]
 
 
 def planned_algorithms(*algorithm_ids: str) -> list[dict[str, Any]]:

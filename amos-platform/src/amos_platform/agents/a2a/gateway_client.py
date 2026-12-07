@@ -64,6 +64,12 @@ class GatewayClient:
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/gateway/v1/health")
 
+    def get_agent_toolboxes(self) -> dict[str, Any]:
+        return self._request("GET", "/gateway/v1/agent-toolboxes")
+
+    def run_agent_tool(self, agent_id: str, algorithm_id: str, payload: dict) -> dict:
+        return self._request("POST", f"/gateway/v1/agents/{agent_id}/algorithms/{algorithm_id}/run", payload)
+
     def submit_workflow(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", "/gateway/v1/workflows", payload)
 
@@ -123,6 +129,9 @@ class GatewayClient:
 
     def resume_workflow(self, workflow_id: str, **_kwargs: Any) -> dict[str, Any]:
         return self._request("POST", f"/gateway/v1/workflows/{workflow_id}/resume", {})
+
+    def inject_agent_fault(self, workflow_id: str, payload: dict) -> dict:
+        return self._request("POST", f"/gateway/v1/workflows/{workflow_id}/agent-fault", payload)
 
 
 __all__ = ["GatewayClient"]

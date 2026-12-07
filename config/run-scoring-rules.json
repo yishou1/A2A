@@ -1,0 +1,12 @@
+{
+  "version": "demo-quality-v2",
+  "weights": {"objectives": 30, "intelligence": 20, "planning": 25, "execution": 15, "dispatch": 10},
+  "agent_response_deadline_ms": 120000,
+  "response_budgets_ms": {"tactical_intelligence": 30000, "track_threat": 15000, "task_scheduling": 15000, "resource_allocation": 15000, "decision_planning": 15000, "compliance_authorization": 15000, "simulation_execution": 15000, "closed_loop": 30000},
+  "objective_damage_states": ["destroyed"],
+  "scenarios": {
+    "maritime-convoy-air-defense": {"target_ids": ["CONTACT-HOSTILE-01"]},
+    "coastal-joint-recon-strike": {"target_ids": ["COASTAL-SITE-01"]},
+    "air-space-sea-carrier-strike": {"target_ids": ["COASTAL-AIRFIELD-01", "MOBILE-COASTAL-AD-01"]}
+  }
+}

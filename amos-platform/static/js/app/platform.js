@@ -1236,6 +1236,9 @@ window.Platform = (function () {
       }
     }
     latestState = state;
+    if (window.PlatformRunScores) window.PlatformRunScores.syncRun(state.clock.run_id, state.clock.lifecycle);
+    if (window.PlatformOnboardRecovery) window.PlatformOnboardRecovery.render(state);
+    if (window.PlatformAgentToolbox) window.PlatformAgentToolbox.syncRun(state.clock && state.clock.run_id);
     var clock = state.clock || {};
     if (currentDirectorState && clock.director_status) {
       currentDirectorState = Object.assign({}, currentDirectorState, {
@@ -1284,7 +1287,12 @@ window.Platform = (function () {
       running: "运行中", completed: "完成", paused: "暂停", stopped: "停止",
       error: "异常", ready: "就绪", empty: "就绪",
     })[lifecycle] || "就绪";
-    if (directorStatus === "awaiting_authorization") {
+    if (latestState.onboard_recovery && latestState.onboard_recovery.blocked) {
+      statusText = latestState.onboard_recovery.state === "recovered"
+        ? "机载 Agent 已恢复，等待点击继续；后台演示保持暂停"
+        : "机载 Agent 故障恢复中，后台演示保持暂停";
+      modeText = latestState.onboard_recovery.state === "recovered" ? "待继续" : "机载恢复";
+    } else if (directorStatus === "awaiting_authorization") {
       statusText = "等待操作员授权，仿真已暂停在阶段边界；稍后决定将再次提示";
       modeText = "待授权";
     } else if (directorStatus === "awaiting_review") {
@@ -1307,12 +1315,13 @@ window.Platform = (function () {
     syncFunctionShowcaseContext(clock.run_id);
     Workflow.syncRun(clock.run_id);
     updateButtons();
-    syncAuthorizationDialog(currentDirectorState);
+    if (!(latestState.onboard_recovery && latestState.onboard_recovery.blocked)) syncAuthorizationDialog(currentDirectorState);
     syncFollowLaunchDialog();
     if (!running && !directorOwnsLiveUpdates(currentDirectorState)) disconnectSSE();
   }
 
   function updateReportControls(runId) {
+    if (runId && window.PlatformRunScores && window.PlatformRunScores.getSelectedRunId()) runId = window.PlatformRunScores.getSelectedRunId();
     var available = Boolean(runId);
     document.querySelectorAll("[data-report-format]").forEach(function (button) {
       button.disabled = !available;
@@ -1325,7 +1334,7 @@ window.Platform = (function () {
   }
 
   function downloadRunReport(format) {
-    var runId = latestState && latestState.clock && latestState.clock.run_id;
+    var runId = window.PlatformRunScores && window.PlatformRunScores.getSelectedRunId() || latestState && latestState.clock && latestState.clock.run_id;
     if (!runId) {
       updateReportControls(null);
       return;
@@ -1662,6 +1671,8 @@ window.Platform = (function () {
       button.addEventListener("click", function () { downloadRunReport(this.dataset.reportFormat); });
     });
     document.addEventListener("amos:workflow-view", function (event) { reflectWorkflowEvidence(event.detail || null); });
+    document.addEventListener("amos:score-run", function (event) { updateReportControls(event.detail && event.detail.run_id); });
+    document.addEventListener("amos:onboard-release", function () { API.loadSimState().then(onState).catch(function () {}); });
     document.addEventListener("amos:workflow-activity-context", function (event) {
       activeWorkflowStoryContext = event.detail || null;
       if (latestStory) renderStory(latestStory, latestState);

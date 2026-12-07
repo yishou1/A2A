@@ -1,0 +1,110 @@
+{
+  "kind": "isolated_candidate_comparison",
+  "selected_at": "2026-12-07T03:35:59.284585+00:00",
+  "policy": "score_descending",
+  "candidates": [
+    {
+      "instance_key": "127.0.0.1:44544",
+      "score": 75.0,
+      "accepted": true,
+      "reasons": [
+        "ranked_by_resource_capacity_quality_feedback"
+      ],
+      "components": {
+        "resource_score": 15.0,
+        "capacity_score": 10.0,
+        "metadata_quality_score": 30.0,
+        "feedback_score": 20.0,
+        "latency_penalty": 0.0,
+        "failure_penalty": 0.0,
+        "load_penalty": 0.0,
+        "feedback": {
+          "instance_key": "127.0.0.1:44544",
+          "attempts": 0,
+          "successes": 0,
+          "failures": 0,
+          "avg_latency_ms": 0.0,
+          "last_error_code": null,
+          "success_rate": 1.0
+        },
+        "inputs": {
+          "cpu_percent": 50.0,
+          "memory_percent": 50.0,
+          "gpu_percent": 50.0,
+          "gpu_available": false,
+          "active_tasks": 0.0,
+          "max_concurrent_tasks": 4.0,
+          "available_task_slots": 4.0,
+          "quality_success_rate": 1.0,
+          "quality_avg_latency_ms": 0.0
+        },
+        "assumed_fields": [
+          "resource_cpu_percent",
+          "resource_memory_percent",
+          "resource_gpu_available",
+          "quality_success_rate",
+          "quality_avg_latency_ms",
+          "feedback_history"
+        ]
+      },
+      "name": "数据处理 Agent-B",
+      "selected": true
+    },
+    {
+      "instance_key": "127.0.0.1:44476",
+      "score": 65.0,
+      "accepted": true,
+      "reasons": [
+        "ranked_by_resource_capacity_quality_feedback"
+      ],
+      "components": {
+        "resource_score": 15.0,
+        "capacity_score": 5.0,
+        "metadata_quality_score": 30.0,
+        "feedback_score": 20.0,
+        "latency_penalty": 0.0,
+        "failure_penalty": 0.0,
+        "load_penalty": 5.0,
+        "feedback": {
+          "instance_key": "127.0.0.1:44476",
+          "attempts": 0,
+          "successes": 0,
+          "failures": 0,
+          "avg_latency_ms": 0.0,
+          "last_error_code": null,
+          "success_rate": 1.0
+        },
+        "inputs": {
+          "cpu_percent": 50.0,
+          "memory_percent": 50.0,
+          "gpu_percent": 50.0,
+          "gpu_available": false,
+          "active_tasks": 1.0,
+          "max_concurrent_tasks": 2.0,
+          "available_task_slots": 1.0,
+          "quality_success_rate": 1.0,
+          "quality_avg_latency_ms": 0.0
+        },
+        "assumed_fields": [
+          "resource_cpu_percent",
+          "resource_memory_percent",
+          "resource_gpu_available",
+          "quality_success_rate",
+          "quality_avg_latency_ms",
+          "feedback_history"
+        ]
+      },
+      "name": "数据处理 Agent-A",
+      "selected": false
+    }
+  ],
+  "selected_instance": "127.0.0.1:44544",
+  "result": {
+    "status": "completed",
+    "worker": "数据处理 Agent-B",
+    "counts": {
+      "online": 2,
+      "offline": 1
+    }
+  }
+}

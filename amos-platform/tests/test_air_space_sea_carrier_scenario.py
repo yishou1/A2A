@@ -263,6 +263,7 @@ def test_carrier_scenario_uses_individual_resources_and_complete_offline_media()
     assert checkpoints["ASC-CP-WAVE2"]["submit_analysis"] is True
     assert checkpoints["ASC-CP-CLOSE"].get("requires_operator_action") is not True
     assert "operator_action_type" not in checkpoints["ASC-CP-CLOSE"]
+    assert checkpoints["ASC-CP-CLOSE"]["pause"] is False
     assert checkpoints["ASC-CP-CLOSE"]["submit_analysis"] is False
     assert checkpoints["ASC-CP-CLOSE"]["conditions"]["weapon_hit_target_ids"] == [
         "COASTAL-AIRFIELD-01", "MOBILE-COASTAL-AD-01",

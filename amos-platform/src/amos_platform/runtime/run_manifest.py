@@ -429,6 +429,12 @@ class RunManifestStore:
             "metrics": deepcopy(view.get("metrics")),
             "provenance": deepcopy(view.get("provenance")),
             "result": deepcopy(view.get("result")),
+            "run": deepcopy(view.get("run")),
+            "agent_selections": deepcopy(view.get("agent_selections") or []),
+            "scoring_observations": deepcopy(view.get("scoring_observations") or []),
+            "scoring_execution_verified": view.get("scoring_execution_verified") is True,
+            "quality_observations": deepcopy(view.get("quality_observations") or []),
+            "quality_observations_collected": view.get("quality_observations_collected") is True,
         }
         record = _clone(record)
 
@@ -442,13 +448,44 @@ class RunManifestStore:
 
         return self._mutate(run_id, update)
 
+    def record_workflow_quality(self, run_id: str, workflow_id: str, observations: list) -> dict[str, Any]:
+        def update(manifest):
+            for view in manifest.get("workflow_views") or []:
+                if view.get("workflow_id") == workflow_id:
+                    view["quality_observations"] = _clone(observations)
+                    view["quality_observations_collected"] = True
+        return self._mutate(run_id, update)
+
+    def activate_quality_evaluation(self, run_id: str, config: dict) -> dict[str, Any]:
+        from amos_platform.runtime.scoring import score_run
+        def update(manifest):
+            if (manifest.get("quality_evaluation") or {}).get("rules", {}).get("version") == config["version"]:
+                return
+            previous = score_run(manifest)
+            if previous.get("rule_version") != config["version"]:
+                manifest.setdefault("score_history", []).append({"recorded_at": _now_iso(), "scores": previous})
+            manifest["quality_evaluation"] = {"rules": _clone(config), "activated_at": _now_iso()}
+        return self._mutate(run_id, update)
+
+    def record_scoring_evidence(self, run_id: str, evidence: dict[str, Any]) -> dict[str, Any]:
+        if str(evidence.get("run_id") or "") != str(run_id):
+            raise ValueError("scoring evidence run mismatch")
+        def update(manifest):
+            manifest["scoring_evidence"] = _clone(evidence)
+        return self._mutate(run_id, update)
+
     def get(self, run_id: str) -> dict[str, Any] | None:
         with self._lock, self._connect() as connection:
             row = connection.execute(
                 "SELECT manifest_json FROM run_manifests WHERE run_id = ?",
                 (str(run_id),),
             ).fetchone()
-        return json.loads(row["manifest_json"]) if row else None
+        if not row:
+            return None
+        from amos_platform.runtime.scoring import score_run
+        manifest = json.loads(row["manifest_json"])
+        manifest["scores"] = score_run(manifest)
+        return manifest
 
     def list(self, *, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 100))
@@ -519,6 +556,7 @@ def render_markdown_report(manifest: dict[str, Any]) -> str:
         lines.append(f"| {label} | {safe} |")
 
     sections = (
+        ("任务评分与 Agent 选择依据", manifest.get("scores")),
         ("导演动作", (manifest.get("director") or {}).get("actions")),
         ("已到达检查点", (manifest.get("director") or {}).get("checkpoints")),
         ("冻结提交", manifest.get("submissions")),
@@ -550,6 +588,7 @@ def render_html_report(manifest: dict[str, Any]) -> str:
         for label, value in metadata
     )
     sections = (
+        ("任务评分与 Agent 选择依据", manifest.get("scores")),
         ("导演动作", (manifest.get("director") or {}).get("actions")),
         ("已到达检查点", (manifest.get("director") or {}).get("checkpoints")),
         ("冻结提交", manifest.get("submissions")),

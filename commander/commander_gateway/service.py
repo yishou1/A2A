@@ -864,6 +864,9 @@ class GatewayService:
         if isinstance(context, dict):
             work_list = self._checkpoint_list(context.get("work_list", []), "work_list")
             trace = self._checkpoint_list(context.get("trace", []), "trace")
+            selections = self._checkpoint_list(context.get("selection_events", []), "selection_events")
+            if selections:
+                trace = selections + [row for row in trace if row.get("event_type") != "agent_selection_decided"]
         else:
             work_list = self._read_checkpoint_list(workflow_id, "work_list")
             trace = self._read_checkpoint_list(workflow_id, "trace")
@@ -934,6 +937,8 @@ class GatewayService:
             "status": status,
             "started_at": upstream.get("started_at"),
             "finished_at": upstream.get("finished_at"),
+            "recovery_events": upstream.get("recovery_events", []),
+            "fault_demo": upstream.get("fault_demo", {"enabled": False, "targets": []}),
         }
 
     def get_work_list(self, workflow_id: str) -> list:
@@ -957,6 +962,16 @@ class GatewayService:
         with self._workflow_lock(workflow_id):
             self._invalidate_projection(workflow_id)
             return self._resume_locked(workflow_id)
+
+    def inject_agent_fault(self, workflow_id: str, payload: dict) -> dict:
+        self._read_workflow(workflow_id)
+        return self.commander.inject_agent_fault(workflow_id, payload)
+
+    def get_agent_toolboxes(self) -> dict:
+        return self.commander.get_agent_toolboxes()
+
+    def run_agent_tool(self, agent_id: str, algorithm_id: str, payload: dict) -> dict:
+        return self.commander.run_agent_tool(agent_id, algorithm_id, payload)
 
     def _resume_locked(self, workflow_id: str) -> CommanderProjectionV1:
         record = self._read_workflow(workflow_id)

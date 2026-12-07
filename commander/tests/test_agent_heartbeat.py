@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import time
+import tempfile
 import unittest
 
 import requests
+from fastapi.testclient import TestClient
 
+from a2a_protocol.server import A2ABaseAgent
 from registry.nacos_manager import AgentHeartbeatSupervisor, NacosRegistry
 
 
@@ -39,6 +42,20 @@ class AgentHeartbeatTest(unittest.TestCase):
         self.assertTrue(fake_registry.calls)
         self.assertIn("heartbeat_ts", fake_registry.calls[0]["kwargs"]["metadata"])
         self.assertIn("heartbeat_at", fake_registry.calls[0]["kwargs"]["metadata"])
+        self.assertGreater(supervisor.observation()["last_success_at"], 0)
+        self.assertEqual(supervisor.observation()["interval_sec"], 0.05)
+
+    def test_rejected_heartbeat_is_not_reported_as_a_success(self):
+        registry = FakeRegistry()
+        supervisor = AgentHeartbeatSupervisor(registry=registry, service_name="A2A-Agent", ip="127.0.0.1", port=8002)
+
+        def reject(*_args, **_kwargs):
+            supervisor.stop()
+            return {"code": 20404}
+
+        registry.send_heartbeat = reject
+        supervisor.run()
+        self.assertIsNone(supervisor.observation()["last_success_at"])
 
     def test_heartbeat_preserves_latest_registry_metadata(self):
         class RegistryWithLatest(FakeRegistry):
@@ -65,6 +82,7 @@ class AgentHeartbeatTest(unittest.TestCase):
             heartbeat_interval=0.05,
         )
 
+        started_at = int(time.time())
         supervisor.start()
         deadline = time.time() + 1.0
         while time.time() < deadline and not fake_registry.calls:
@@ -76,7 +94,19 @@ class AgentHeartbeatTest(unittest.TestCase):
         self.assertEqual(heartbeat_metadata["status"], "busy")
         self.assertEqual(heartbeat_metadata["lease_workflow_id"], "wf-1")
         self.assertEqual(heartbeat_metadata["lease_work_item"], "wf-1:1:recon")
-        self.assertGreater(heartbeat_metadata["heartbeat_ts"], time.time() - 1)
+        self.assertGreaterEqual(heartbeat_metadata["heartbeat_ts"], started_at)
+
+    def test_heartbeat_endpoint_does_not_sample_resources(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            agent = A2ABaseAgent("test", "test", "data_processing", 8081,
+                                 idempotency_db_path=f"{temp_dir}/state.sqlite3")
+            agent.heartbeat_status_provider = lambda: {"last_success_at": 1234.5, "interval_sec": 5}
+            def no_sampling():
+                raise AssertionError("heartbeat endpoint should not sample resources")
+            agent.resource_snapshot = no_sampling
+            with TestClient(agent.app) as client:
+                self.assertEqual(client.get("/health/heartbeat").json(), {
+                    "role": "data_processing", "heartbeat": {"last_success_at": 1234.5, "interval_sec": 5}})
 
     def test_heartbeat_merges_resource_metadata_provider(self):
         fake_registry = FakeRegistry()

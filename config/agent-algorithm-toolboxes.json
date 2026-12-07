@@ -1,0 +1,42 @@
+{
+  "schema_version": "agent-toolboxes.v1",
+  "minimum_algorithms": 8,
+  "algorithms": {
+    "battlefield_rtdetr_detector": {"name": "多目标感知检测", "purpose": "从观测画面提取目标与检测结果"},
+    "multimodal_mamba_fusion": {"name": "多模态信息融合", "purpose": "融合多种传感器的观测特征"},
+    "supcon_meta_classifier": {"name": "小样本目标分类", "purpose": "辅助有限样本下的目标分类"},
+    "target_type_classifier": {"name": "目标类型判别", "purpose": "结合特征判别目标类型"},
+    "edl_evidential_verifier": {"name": "证据可信度验证", "purpose": "校验判断依据及不确定性"},
+    "clustering_engine": {"name": "目标与资源聚类", "purpose": "整理相近目标、资源和特征分组"},
+    "graph_relation_reasoner": {"name": "图关系推理", "purpose": "分析目标、资源与约束之间的关系"},
+    "mission_feature_adapter": {"name": "任务特征适配", "purpose": "将上游结果转换为任务特征"},
+    "imagebind_multimodal_encoder": {"name": "跨模态特征编码", "purpose": "形成多模态输入的统一特征表示"},
+    "multimodal_feature_fuser": {"name": "多源特征融合", "purpose": "整合已有特征用于后续分析"},
+    "knowledge_semantic_comm": {"name": "知识语义通信", "purpose": "组织协同任务的信息表达与传递"},
+    "federated_fedavg_aggregator": {"name": "联邦模型聚合", "purpose": "聚合多个节点的模型更新"},
+    "motr_neural_kalman_tracker": {"name": "多目标航迹跟踪", "purpose": "维护连续观测中的目标航迹"},
+    "track_state_updater": {"name": "航迹状态更新", "purpose": "更新目标位置和航迹状态"},
+    "threat_priority_random_forest": {"name": "威胁优先级评估", "purpose": "辅助威胁分级与任务排序"},
+    "trajectory_predictor": {"name": "轨迹趋势预测", "purpose": "估计目标或平台的运动趋势"},
+    "intent_gaussian_naive_bayes": {"name": "目标意图推断", "purpose": "从目标特征辅助判断行动意图"},
+    "marl_ppo_task_scheduler": {"name": "多智能体任务调度", "purpose": "根据任务与资源状态生成分配建议"},
+    "marl_dynamic_router": {"name": "动态协同路由", "purpose": "选择任务协同中的动态路由"},
+    "execution_rule_matcher": {"name": "执行规则匹配", "purpose": "核对方案与动作适用的规则"},
+    "closed_loop_decision_advisor": {"name": "闭环决策建议", "purpose": "根据评估结果提供调整建议"},
+    "decision_planning_core": {"name": "方案规划与推荐", "purpose": "生成并比较行动方案"},
+    "compliance_authorization_core": {"name": "合规与授权审查", "purpose": "核对授权条件与任务约束"},
+    "synapse_rag_retriever": {"name": "规则知识检索", "purpose": "检索相关规则及证据来源"},
+    "execution_control_planner": {"name": "执行控制规划", "purpose": "将决策方案转换为控制建议"},
+    "mission_completion_scorer": {"name": "任务完成度评估", "purpose": "根据任务特征估计完成度"},
+    "siamese_mask2former_damage": {"name": "前后影像变化分析", "purpose": "对比前后观测中的变化区域"},
+    "xbd_damage_assessor": {"name": "毁伤效果评估", "purpose": "根据观测证据判断毁伤效果"}
+  },
+  "agents": [
+    {"agent_id": "A1", "primary_ids": ["battlefield_rtdetr_detector", "multimodal_mamba_fusion"], "algorithm_ids": ["battlefield_rtdetr_detector", "multimodal_mamba_fusion", "supcon_meta_classifier", "target_type_classifier", "edl_evidential_verifier", "imagebind_multimodal_encoder", "multimodal_feature_fuser", "clustering_engine", "graph_relation_reasoner", "knowledge_semantic_comm", "federated_fedavg_aggregator", "mission_feature_adapter"]},
+    {"agent_id": "A2", "primary_ids": ["track_state_updater", "motr_neural_kalman_tracker", "threat_priority_random_forest"], "algorithm_ids": ["track_state_updater", "motr_neural_kalman_tracker", "threat_priority_random_forest", "graph_relation_reasoner", "trajectory_predictor", "clustering_engine", "edl_evidential_verifier", "mission_feature_adapter", "intent_gaussian_naive_bayes", "multimodal_feature_fuser"]},
+    {"agent_id": "A3", "primary_ids": ["marl_ppo_task_scheduler"], "algorithm_ids": ["marl_ppo_task_scheduler", "marl_dynamic_router", "clustering_engine", "graph_relation_reasoner", "mission_feature_adapter", "execution_rule_matcher", "closed_loop_decision_advisor", "threat_priority_random_forest", "trajectory_predictor", "knowledge_semantic_comm"]},
+    {"agent_id": "A4", "primary_ids": ["decision_planning_core"], "algorithm_ids": ["decision_planning_core", "closed_loop_decision_advisor", "graph_relation_reasoner", "mission_feature_adapter", "execution_rule_matcher", "threat_priority_random_forest", "trajectory_predictor", "clustering_engine", "synapse_rag_retriever", "intent_gaussian_naive_bayes", "knowledge_semantic_comm"]},
+    {"agent_id": "A5", "primary_ids": ["compliance_authorization_core"], "algorithm_ids": ["compliance_authorization_core", "execution_rule_matcher", "edl_evidential_verifier", "synapse_rag_retriever", "graph_relation_reasoner", "mission_feature_adapter", "threat_priority_random_forest", "closed_loop_decision_advisor", "knowledge_semantic_comm"]},
+    {"agent_id": "A6", "primary_ids": ["execution_control_planner", "closed_loop_decision_advisor", "mission_completion_scorer"], "algorithm_ids": ["execution_control_planner", "closed_loop_decision_advisor", "mission_completion_scorer", "trajectory_predictor", "siamese_mask2former_damage", "xbd_damage_assessor", "mission_feature_adapter", "execution_rule_matcher", "threat_priority_random_forest", "graph_relation_reasoner"]}
+  ]
+}

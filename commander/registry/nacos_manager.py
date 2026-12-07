@@ -278,6 +278,12 @@ class NacosRegistry:
     def _heartbeat_key(self, service_name, ip, port):
         return f"{service_name}#{ip}#{port}"
 
+    def heartbeat_observation(self, service_name, ip, port) -> dict | None:
+        key = self._heartbeat_key(service_name, ip, port)
+        with self._heartbeat_lock:
+            supervisor = self._heartbeat_supervisors.get(key)
+        return supervisor.observation() if supervisor is not None else None
+
     def _register_service_http(self, service_name, ip, port, metadata, ephemeral=True, cluster_name=None, group_name="DEFAULT_GROUP"):
         cluster_name = self._normalize_cluster_name(cluster_name)
         params = {
@@ -602,6 +608,11 @@ class AgentHeartbeatSupervisor(threading.Thread):
         self.metadata_provider = metadata_provider
         self._stop_event = threading.Event()
         self._metadata_lock = threading.Lock()
+        self._last_success_at = None
+
+    def observation(self) -> dict:
+        with self._metadata_lock:
+            return {"last_success_at": self._last_success_at, "interval_sec": self.heartbeat_interval}
 
     def update_metadata(self, metadata):
         with self._metadata_lock:
@@ -721,7 +732,7 @@ class AgentHeartbeatSupervisor(threading.Thread):
                 }
 
             try:
-                self.registry.send_heartbeat(
+                receipt = self.registry.send_heartbeat(
                     self.service_name,
                     self.ip,
                     self.port,
@@ -730,6 +741,12 @@ class AgentHeartbeatSupervisor(threading.Thread):
                     ephemeral=self.ephemeral,
                     group_name=self.group_name,
                 )
+                if receipt is not False and (not isinstance(receipt, dict) or (
+                    receipt.get("code") in (None, 0, 10200, "0", "10200")
+                    and receipt.get("success") is not False and receipt.get("status") not in ("error", "failed")
+                )):
+                    with self._metadata_lock:
+                        self._last_success_at = time.time()
             except Exception as exc:
                 print(f"[HEARTBEAT] failed for {heartbeat_key}: {exc}")
 

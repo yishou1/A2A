@@ -101,6 +101,43 @@ class CommanderWorkflowManagerTest(unittest.TestCase):
                 release.set()
                 manager.shutdown()
 
+    def test_health_discovery_reports_only_heartbeat_observation_fields(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            manager = CommanderWorkflowManager(mode="local", state_dir=temp_dir)
+            try:
+                agents = [
+                    {"ip": "127.0.0.1", "port": 8081, "healthy": True,
+                     "metadata": {"role": "task_scheduling", "heartbeat_ts": "1796620000", "endpoint": "internal"}},
+                    {"ip": "127.0.0.1", "port": 8082, "healthy": False,
+                     "metadata": {"role": "task_scheduling", "heartbeat_ts": "nan"}},
+                ]
+                with patch.object(manager, "list_agents", return_value=agents):
+                    manager._refresh_health_discovery()
+                    discovery = manager.health_snapshot()["discovery"]
+                self.assertEqual(discovery["agent_count"], 2)
+                self.assertEqual(discovery["instances"], [
+                    {"role": "task_scheduling", "instance_key": "127.0.0.1:8081",
+                     "registry_healthy": True, "heartbeat_ts": 1796620000.0},
+                    {"role": "task_scheduling", "instance_key": "127.0.0.1:8082",
+                     "registry_healthy": False, "heartbeat_ts": None},
+                ])
+            finally:
+                manager.shutdown()
+
+    def test_health_uses_confirmed_heartbeat_for_configured_local_instances(self):
+        candidates = [
+            {"ip": "127.0.0.1", "port": 10201, "healthy": True,
+             "metadata": {"role": "task_scheduling", "heartbeat_ts": "100"}},
+            {"ip": "192.0.2.1", "port": 10201, "healthy": True,
+             "metadata": {"role": "task_scheduling", "heartbeat_ts": "101"}},
+        ]
+        with patch("commander_agent.workflow_manager._local_agent_heartbeat", return_value=200.0) as probe:
+            rows = CommanderWorkflowManager._heartbeat_instances(candidates)
+        probe.assert_called_once_with("task_scheduling", 10201)
+        self.assertEqual(rows[0]["heartbeat_ts"], 200.0)
+        self.assertEqual(rows[0]["heartbeat_source"], "agent_health")
+        self.assertEqual(rows[1]["heartbeat_ts"], 101.0)
+
     def test_thread_pool_limits_concurrency_and_checkpoints_are_independent(self):
         FakeCommander.reset()
         with tempfile.TemporaryDirectory() as temp_dir:

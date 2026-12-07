@@ -87,5 +87,8 @@ window.PlatformAPI = (function () {
         options || {}
       );
     },
+    injectAgentFault: function (workflowId, target) {
+      return post("/api/v1/a2a/workflows/" + encodeURIComponent(workflowId) + "/agent-fault", target);
+    },
   };
 })();

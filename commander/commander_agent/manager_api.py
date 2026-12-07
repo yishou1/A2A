@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 from commander_agent.workflow_manager import CommanderWorkflowManager
 from commander_agent.task_decomposer import TaskDecomposer
 from monitoring import SUPERVISOR_HTML, SupervisorMonitor
+from algolib_bridge.agent_tools import AgentAlgorithmTools
+from algolib_bridge.client import AlgorithmLibraryError
 
 
 class WorkflowSubmitRequest(BaseModel):
@@ -40,6 +42,13 @@ class TaskDecomposeRequest(BaseModel):
     strike_coordinates: str = "120.5E, 35.1N"
 
 
+class AgentToolRequest(BaseModel):
+    inputs: Dict[str, Any]
+    params: Dict[str, Any] = Field(default_factory=dict)
+    version: Optional[str] = None
+    backend_type: Optional[str] = None
+
+
 def _request_payload(request: BaseModel) -> dict:
     if hasattr(request, "model_dump"):
         return request.model_dump()
@@ -60,6 +69,24 @@ def build_workflow_manager_app(
         max_workflows=max_workflows,
     )
     app.state.supervisor_monitor = SupervisorMonitor()
+    app.state.agent_algorithm_tools = AgentAlgorithmTools()
+
+    @app.get("/agent-toolboxes")
+    def agent_toolboxes():
+        return app.state.agent_algorithm_tools.describe()
+
+    @app.post("/agents/{agent_id}/algorithms/{algorithm_id}/run")
+    def run_agent_tool(agent_id: str, algorithm_id: str, payload: AgentToolRequest):
+        try:
+            return app.state.agent_algorithm_tools.run(agent_id, algorithm_id, **_request_payload(payload))
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except AlgorithmLibraryError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @app.on_event("shutdown")
     async def shutdown_manager():
@@ -150,6 +177,15 @@ def build_workflow_manager_app(
     @app.get("/leases")
     def list_agent_leases():
         return app.state.workflow_manager.list_agent_leases()
+
+    @app.post("/workflows/{workflow_id}/agent-fault", status_code=202)
+    def inject_agent_fault(workflow_id: str, payload: Dict[str, str]):
+        try:
+            return app.state.workflow_manager.inject_agent_fault(
+                workflow_id, payload.get("instance_key", ""), payload.get("work_item", "")
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.get("/scheduling/feedback")
     def scheduling_feedback():

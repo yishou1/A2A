@@ -163,6 +163,7 @@ class A2ABaseAgent:
         )
         self.started_at = time.time()
         self.ready = True
+        self.heartbeat_status_provider = None
         self.resource_monitor = resource_monitor or ResourceMonitor()
         configured_concurrency = (
             max_concurrent_tasks
@@ -775,8 +776,13 @@ class A2ABaseAgent:
             self._stream_response_cache[work_item] = buffered_events
 
     def setup_routes(self):
+        @self.app.get("/health/heartbeat")
+        async def heartbeat_health():
+            observation = self.heartbeat_status_provider() if self.heartbeat_status_provider else None
+            return {"role": self.role, "heartbeat": observation}
+
         @self.app.get("/health")
-        async def health():
+        def health():
             resources = self.resource_snapshot()
             return {
                 "status": "ok",

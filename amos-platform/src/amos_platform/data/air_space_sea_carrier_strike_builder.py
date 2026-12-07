@@ -555,7 +555,7 @@ def build_air_space_sea_carrier_strike_scenario() -> dict[str, Any]:
             # Both engagement waves already ran ACT (execution control + effect
             # evaluation). This final evidence gate closes the demo only; do not
             # submit the ACT workflow a third time after both BDA results exist.
-            {"checkpoint_id": "ASC-CP-CLOSE", "title": "双目标毁伤闭环与返航序列已启动", "min_elapsed_sec": 5760, "conditions": {"media_ids_released": ["ASC-MEDIA-08", "ASC-MEDIA-10", "ASC-MEDIA-09"], "weapon_hit_target_ids": ["COASTAL-AIRFIELD-01", "MOBILE-COASTAL-AD-01"], "damage_assessment_target_ids": ["COASTAL-AIRFIELD-01", "MOBILE-COASTAL-AD-01"]}, "pause": True, "submit_analysis": False, "block_until_analysis_complete": False},
+            {"checkpoint_id": "ASC-CP-CLOSE", "title": "双目标毁伤闭环与返航序列已启动", "min_elapsed_sec": 5760, "conditions": {"media_ids_released": ["ASC-MEDIA-08", "ASC-MEDIA-10", "ASC-MEDIA-09"], "weapon_hit_target_ids": ["COASTAL-AIRFIELD-01", "MOBILE-COASTAL-AD-01"], "damage_assessment_target_ids": ["COASTAL-AIRFIELD-01", "MOBILE-COASTAL-AD-01"]}, "pause": False, "submit_analysis": False, "block_until_analysis_complete": False},
         ],
         "fault_injections": [{"fault_id": "ASC-FAULT-DATALINK", "type": "communication_degradation", "target": "UAV-ONEWAY-01", "at_checkpoint": "ASC-CP-PLAN", "status": "available"}, {"fault_id": "ASC-FAULT-ISR", "type": "resource_unavailable", "target": "UAV-ISR-01", "at_checkpoint": "ASC-CP-FIX", "status": "available"}],
         "expected_branches": [

@@ -172,10 +172,15 @@ class SchedulingPolicy:
         instance_key: Callable[[dict], str],
     ) -> list[dict]:
         ranked = []
+        decisions = []
         for target in candidates:
             key = instance_key(target)
             decision = self.evaluate(target, key)
             target["_scheduling_decision"] = decision.snapshot()
+            snapshot = decision.snapshot()
+            if not decision.accepted:
+                snapshot["score"] = None
+            decisions.append(snapshot)
             if decision.accepted:
                 ranked.append(target)
         if self.resource_aware:
@@ -185,6 +190,10 @@ class SchedulingPolicy:
                     instance_key(target),
                 )
             )
+        decisions.sort(key=lambda row: (not row["accepted"], -(row["score"] or 0.0), row["instance_key"]))
+        for target in ranked:
+            target["_scheduling_candidates"] = deepcopy(decisions)
+            target["_selection_policy"] = "score_descending" if self.resource_aware else "discovery_order"
         return ranked
 
     def evaluate(self, target: dict, instance_key: str) -> SchedulingDecision:
@@ -244,6 +253,21 @@ class SchedulingPolicy:
             "failure_penalty": round(feedback_failure_penalty, 6),
             "load_penalty": round(load_penalty, 6),
             "feedback": feedback.snapshot(),
+            "inputs": {
+                "cpu_percent": cpu, "memory_percent": memory, "gpu_percent": gpu,
+                "gpu_available": str(metadata.get("resource_gpu_available", "false")).lower() == "true",
+                "active_tasks": active, "max_concurrent_tasks": max_tasks,
+                "available_task_slots": available_slots,
+                "quality_success_rate": metadata_success_rate, "quality_avg_latency_ms": metadata_latency,
+            },
+            "assumed_fields": [key for key in (
+                "resource_cpu_percent", "resource_memory_percent", "resource_gpu_available",
+                "active_tasks", "max_concurrent_tasks", "available_task_slots",
+                "quality_success_rate", "quality_avg_latency_ms",
+            ) if metadata.get(key) in (None, "")]
+            + (["resource_gpu_percent"] if str(metadata.get("resource_gpu_available", "false")).lower() == "true"
+               and metadata.get("resource_gpu_percent") in (None, "") else [])
+            + (["feedback_history"] if feedback.attempts == 0 else []),
         }
         reasons.append("ranked_by_resource_capacity_quality_feedback")
         return SchedulingDecision(

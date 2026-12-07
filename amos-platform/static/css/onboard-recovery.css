@@ -1,0 +1,29 @@
+/* Share the authorization dialog panel, header, details and buttons. */
+.onboard-recovery-dialog { position: fixed; inset: 0; margin: auto; padding: 0; box-sizing: border-box; color: #cbd8df; font-family: inherit; }
+.onboard-recovery-dialog::backdrop { background: rgba(2,7,11,.68); backdrop-filter: blur(2px); }
+.onboard-recovery-dialog .authorization-header { align-items: center; }
+.onboard-recovery-dialog .authorization-header h2 { font-size: 17px; }
+.onboard-recovery-dialog .authorization-header .status-chip { white-space: nowrap; }
+.onboard-recovery-dialog[data-state="recovered"] { border-color: #467c6b; }
+.onboard-recovery-body { padding: 14px 18px; }
+.onboard-recovery-body p { margin: 10px 0; font-size: 13px; line-height: 1.65; }
+.onboard-recovery-asset { color: #9fb4c1; font-size: 12px; }
+.onboard-recovery-countdown { padding: 8px 10px; border-left: 2px solid #b18a54; background: #211d16; color: #d9c49f; }
+.onboard-recovery-dialog[data-state="recovered"] .onboard-recovery-countdown { border-color: #568e7b; background: #11251e; color: #abd4c3; }
+.onboard-recovery-steps { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); padding: 12px 0; margin: 0; list-style: none; gap: 6px; }
+.onboard-recovery-steps li { text-align: center; color: #687f8d; font-size: 10px; line-height: 1.5; }
+.onboard-recovery-steps li span { display: block; margin: 0 auto 6px; width: 22px; line-height: 22px; border: 1px solid #354c5a; border-radius: 50%; }
+.onboard-recovery-steps li.done { color: #92baaa; }
+.onboard-recovery-steps li.done span { border-color: #4c7b6a; background: #11251e; }
+.onboard-recovery-steps li.active { color: #d9c49f; }
+.onboard-recovery-steps li.active span { border-color: #9a7849; background: #211d16; }
+.onboard-recovery-nodes.authorization-details { padding: 4px 0 8px; }
+.onboard-recovery-dialog details { margin-top: 12px; font-size: 11px; }
+.onboard-recovery-dialog summary { cursor: pointer; color: #9fb4c1; }
+.onboard-recovery-events { padding-left: 18px; font-size: 11px; }
+.onboard-recovery-events li { padding: 5px 0; }
+.onboard-recovery-events time { display: block; color: #718998; font-size: 10px; }
+.onboard-recovery-error { color: #e3aaa5; }
+.onboard-recovery-dialog .btn:disabled { cursor: wait; }
+@media (max-width:520px) { .onboard-recovery-dialog .authorization-header { align-items: flex-start; } .onboard-recovery-dialog .status-chip { font-size: 10px; } }
+@media (prefers-reduced-motion:reduce) { .onboard-recovery-dialog::backdrop { backdrop-filter: none; } }

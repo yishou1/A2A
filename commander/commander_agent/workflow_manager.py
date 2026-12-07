@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import math
 import os
 import threading
 import time
 
 from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
 from copy import deepcopy
 from typing import Callable, Optional
+
+import requests
 
 from commander_agent.agent_leases import AgentLeaseManager
 from commander_agent.main import CommanderAgent, PROJECT_ROOT
@@ -18,6 +22,34 @@ from telemetry import traced_method
 from workflow_payloads import normalize_attachments
 from workflow_state_store import WorkflowStateStore, new_workflow_id, utc_now_iso
 from bounded_cache import env_positive_int, process_rss_bytes
+
+
+# Only the fixed, local deployment endpoints are eligible for this UI telemetry query.
+LOCAL_HEARTBEAT_PORTS = {
+    "track_threat": 8102, "tactical_intelligence": 10200, "task_scheduling": 10201,
+    "decision_planning": 10202, "compliance_authorization": 10203, "simulation_execution": 10204,
+    "closed_loop": 10205,
+}
+
+
+def _local_agent_heartbeat(role: str, port: int) -> float | None:
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            path = "/health" if role == "track_threat" else "/health/heartbeat"
+            response = session.get(f"http://127.0.0.1:{port}{path}", timeout=1.2, allow_redirects=False)
+            if response.status_code != 200:
+                return None
+            health = response.json()
+        if health.get("role") != role:
+            return None
+        observation = health.get("heartbeat") or {}
+        raw = observation.get("last_success_at") if role != "track_threat" else (
+            (health.get("nacos") or {}).get("last_heartbeat_success_at")
+        )
+        return NacosRegistry._parse_heartbeat_ts({"heartbeat_ts": raw})
+    except (requests.RequestException, ValueError, TypeError, AttributeError):
+        return None
 
 
 class WorkflowManager:
@@ -57,6 +89,8 @@ class WorkflowManager:
         self._executor = ThreadPoolExecutor(max_workers=self.max_workflows)
         self._lock = threading.RLock()
         self._jobs: dict[str, dict] = {}
+        self._active_commanders: dict[str, CommanderAgent] = {}
+        self._recovery_archive = OrderedDict()
         self.max_terminal_history = env_positive_int(
             "A2A_MANAGER_TERMINAL_HISTORY", 32
         )
@@ -71,7 +105,7 @@ class WorkflowManager:
         with self._lock:
             workflow_count = len(self._jobs)
         with self._health_lock:
-            if not self._closed and not self._health_refreshing and time.monotonic() - self._health_refreshed_at >= 10:
+            if not self._closed and not self._health_refreshing and time.monotonic() - self._health_refreshed_at >= 5:
                 self._health_refreshing = True
                 threading.Thread(target=self._refresh_health_discovery, name="commander-health-discovery", daemon=True).start()
             discovery = dict(self._health_discovery)
@@ -87,10 +121,12 @@ class WorkflowManager:
     def _refresh_health_discovery(self) -> None:
         try:
             agents = self.list_agents()
+            instances = self._heartbeat_instances(agents)
             discovery = {
                 "status": "ok" if self.registry is None or agents else "unavailable",
                 "agent_count": len(agents), "active_leases": len(self.list_agent_leases()),
                 "checked_at": utc_now_iso(),
+                "instances": instances,
             }
         except Exception as exc:
             discovery = {"status": "unavailable", "error": str(exc), "checked_at": utc_now_iso()}
@@ -99,6 +135,37 @@ class WorkflowManager:
                 self._health_discovery = discovery
                 self._health_refreshed_at = time.monotonic()
                 self._health_refreshing = False
+
+    @staticmethod
+    def _heartbeat_instances(agents: list[dict]) -> list[dict]:
+        """Add successful heartbeat receipts without modifying registry or scheduler state."""
+        instances = []
+        local = {}
+        for agent in agents:
+            metadata = agent.get("metadata") or {}
+            role = metadata.get("role")
+            host, port = agent.get("ip"), agent.get("port")
+            if not role or not host or not port:
+                continue
+            timestamp = NacosRegistry._parse_heartbeat_ts(metadata)
+            observation = {
+                "role": role,
+                "instance_key": f"{host}:{port}",
+                "registry_healthy": agent.get("healthy") is True,
+                "heartbeat_ts": timestamp if timestamp is not None and math.isfinite(timestamp) else None,
+            }
+            instances.append(observation)
+            local_port = LOCAL_HEARTBEAT_PORTS.get(role)
+            if host == "127.0.0.1" and local_port is not None and str(port) == str(local_port):
+                local[role] = observation
+        if local:
+            with ThreadPoolExecutor(max_workers=len(local)) as probes:
+                pending = {role: probes.submit(_local_agent_heartbeat, role, LOCAL_HEARTBEAT_PORTS[role]) for role in local}
+                for role, future in pending.items():
+                    timestamp = future.result()
+                    if timestamp is not None and math.isfinite(timestamp):
+                        local[role].update(heartbeat_ts=timestamp, heartbeat_source="agent_health")
+        return instances
 
     def submit_workflow(self, **kwargs) -> dict:
         workflow_id = kwargs.get("workflow_id")
@@ -266,20 +333,61 @@ class WorkflowManager:
             "current_activity",
             "run_id",
             "last_error",
+            "recovery_events",
         )
         with self._lock:
             job = self._jobs.get(workflow_id)
             if job is not None:
-                return {key: job[key] for key in brief_keys if key in job}
+                result = {key: deepcopy(job[key]) for key in brief_keys if key in job}
+                commander = self._active_commanders.get(workflow_id)
+                enabled = (os.environ.get("A2A_AGENT_FAULT_DEMO") == "1" and self.mode == "remote"
+                           and commander is not None and commander.lease_heartbeat_check_interval > 0)
+                result["fault_demo"] = {"enabled": enabled, "targets": [
+                    {key: lease[key] for key in ("instance_key", "work_item", "role")}
+                    for lease in self.list_agent_leases() if lease["workflow_id"] == workflow_id
+                ] if enabled else []}
+                return result
         metadata = self.state_store.brief_metadata(workflow_id)
         if metadata is not None:
-            return {"workflow_id": workflow_id, "status": "checkpoint_only", **metadata}
+            cache_key = (workflow_id, metadata.get("checkpoint_version"))
+            with self._lock:
+                events = self._recovery_archive.get(cache_key)
+            if events is None:
+                context = self.get_checkpoint(workflow_id).get("context", {})
+                events = context.get("recovery_events", [])
+                with self._lock:
+                    self._recovery_archive[cache_key] = deepcopy(events)
+                    while len(self._recovery_archive) > 32:
+                        self._recovery_archive.popitem(last=False)
+            return {"workflow_id": workflow_id, "status": "checkpoint_only", **metadata,
+                    "recovery_events": deepcopy(events)}
         raise KeyError(workflow_id)
 
     def list_agent_leases(self) -> list[dict]:
         if self.lease_manager is None:
             return []
         return self.lease_manager.list_leases()
+
+    def inject_agent_fault(self, workflow_id: str, instance_key: str, work_item: str) -> dict:
+        """One-shot lease failure, gated for rehearsals; never kill a process."""
+        if os.environ.get("A2A_AGENT_FAULT_DEMO") != "1" or self.mode != "remote":
+            raise ValueError("Agent 故障演练未开启，需设置 A2A_AGENT_FAULT_DEMO=1 并使用 remote 模式")
+        with self._lock:
+            commander = self._active_commanders.get(workflow_id)
+            if commander is None or commander.lease_heartbeat_check_interval <= 0:
+                raise ValueError("当前工作流没有可演练的运行实例")
+            matching = any(lease["workflow_id"] == workflow_id and
+                           lease["instance_key"] == instance_key and lease["work_item"] == work_item
+                           for lease in self.list_agent_leases())
+            if not matching:
+                raise ValueError("所选实例已不在执行该活动，请刷新后重试")
+            with commander._demo_fault_lock:
+                key = (instance_key, work_item)
+                if key in commander._demo_faults:
+                    raise ValueError("该实例的故障注入正在处理中")
+                commander._demo_faults.add(key)
+        return {"accepted": True, "workflow_id": workflow_id, "instance_key": instance_key,
+                "work_item": work_item, "kind": "injected_lease_failure"}
 
     def list_agents(self) -> list[dict]:
         if self.registry is None:
@@ -295,7 +403,12 @@ class WorkflowManager:
         return self.get_checkpoint(workflow_id).get("context", {}).get("work_list", [])
 
     def get_trace(self, workflow_id: str) -> list[dict]:
-        return self.get_checkpoint(workflow_id).get("context", {}).get("trace", [])
+        context = self.get_checkpoint(workflow_id).get("context", {})
+        ledger = context.get("selection_events", [])
+        if not ledger:
+            return context.get("trace", [])
+        return ledger + [row for row in context.get("trace", [])
+                         if row.get("event_type") != "agent_selection_decided"]
 
     def wait_for_workflow(self, workflow_id: str, timeout: float | None = None) -> dict:
         with self._lock:
@@ -371,6 +484,13 @@ class WorkflowManager:
                 registry=self.registry,
                 lease_manager=self.lease_manager,
             )
+            commander.recovery_observer = lambda events: self._update_job(
+                workflow_id, recovery_events=deepcopy(events)
+            )
+            commander._demo_fault_lock = threading.Lock()
+            commander._demo_faults = set()
+            with self._lock:
+                self._active_commanders[workflow_id] = commander
             if attachments:
                 commander.merge_external_attachments(attachments)
             if workflow == "bpel":
@@ -384,6 +504,7 @@ class WorkflowManager:
                 current_activity=context.get("current_activity") or context.get("current_activatity"),
                 last_error=context.get("last_error"),
                 trace_count=len(context.get("trace", [])),
+                recovery_events=deepcopy(context.get("recovery_events", [])),
             )
         except Exception as exc:
             self._update_job(
@@ -394,6 +515,8 @@ class WorkflowManager:
             )
             raise
         finally:
+            with self._lock:
+                self._active_commanders.pop(workflow_id, None)
             if self.lease_manager is not None:
                 self.lease_manager.release_workflow(
                     workflow_id, cleanup_agents=True

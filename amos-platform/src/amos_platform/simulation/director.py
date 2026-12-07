@@ -177,6 +177,9 @@ class DirectorService:
 
     def _ensure_checkpoint_can_advance(self) -> None:
         """Fail closed when the current checkpoint has no trusted analysis."""
+        preflight = getattr(self.runtime.get_engine(), "onboard_preflight", None)
+        if preflight is not None and preflight.blocked:
+            raise DirectorError("机载 Agent 正在恢复，起飞前流程暂时锁定")
         if self._state.get("director_status") == "error" and self._state.get("last_error"):
             raise DirectorError(f"{self._state['last_error']}；请重置场景后重试")
         checkpoint = self._state.get("current_checkpoint")
@@ -1083,6 +1086,9 @@ class DirectorService:
         duration = float(((self._scenario or {}).get("demo_controls") or {}).get("duration_sec", 0) or 0)
         max_elapsed = max(duration, float(checkpoint.get("min_elapsed_sec", 0) or 0) + 60.0)
         while not self._checkpoint_satisfied(checkpoint):
+            preflight = getattr(engine, "onboard_preflight", None)
+            if preflight is not None and preflight.blocked:
+                raise DirectorError("机载 Agent 正在恢复，请等待起飞自检完成")
             elapsed = float(engine.clock.get("elapsed_sec", 0) or 0)
             if elapsed >= max_elapsed or engine.clock.get("lifecycle") == "completed":
                 with self._lock:
@@ -1118,6 +1124,9 @@ class DirectorService:
                 engine = self.runtime.get_engine()
                 if str(engine.clock.get("run_id") or "") != run_id:
                     return
+                preflight = getattr(engine, "onboard_preflight", None)
+                if preflight is not None and preflight.blocked:
+                    continue
                 current = self._state.get("current_checkpoint")
                 analysis_pending = False
                 if isinstance(current, dict) and current.get("analysis_status") in {

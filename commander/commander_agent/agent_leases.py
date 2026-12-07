@@ -81,6 +81,7 @@ class AgentLeaseManager:
     ) -> Optional[AgentLease]:
         with self._lock:
             excluded = set(exclude_keys or [])
+            skipped = []
             for target in self._discover_idle(
                 role,
                 required_skill=required_skill,
@@ -92,10 +93,13 @@ class AgentLeaseManager:
                     key in excluded
                     or not self._has_available_capacity(target)
                 ):
+                    skipped.append(key)
                     continue
                 lease = self._acquire(target, role, workflow_id, work_item)
                 if lease is not None:
+                    lease.target["_selection_skipped"] = list(skipped)
                     return lease
+                skipped.append(key)
         return None
 
     def acquire_all(

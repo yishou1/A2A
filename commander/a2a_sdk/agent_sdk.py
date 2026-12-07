@@ -179,6 +179,9 @@ class AgentRuntimeSDK:
             kwargs["heartbeat_interval"] = self.heartbeat_interval
         registry.register_service(**kwargs)
         self._registered_ip = ip
+        heartbeat_observation = getattr(registry, "heartbeat_observation", None)
+        if callable(heartbeat_observation):
+            self.agent.heartbeat_status_provider = lambda: heartbeat_observation(self.service_name, ip, self.agent.port)
         return metadata
 
     def serve(self, ip: Optional[str] = None) -> None:

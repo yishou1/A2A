@@ -26,6 +26,7 @@ from amos_platform.simulation.asset_motion import WaypointNav
 from amos_platform.simulation.scenario_loader import load_scenario_into_engine
 from amos_platform.simulation.tick_loop import run_tick_loop
 from amos_platform.simulation.world_state import MeshNetwork
+from amos_platform.simulation.onboard_recovery import OnboardPreflight
 from amos_platform.simulation.exchange_contract import SimulationExchange
 from amos_platform.simulation.media_capture import MediaCaptureRuntime
 from amos_platform.domain.policies.geofence import GeofenceManager
@@ -144,6 +145,7 @@ class SimEngine:
         self._speed_before_lock: float | None = None
         self._engagement_warnings: dict[str, dict] = {}
         self.lifecycle_callback = None
+        self.onboard_preflight = OnboardPreflight(enabled=False)
 
     def _notify_lifecycle(self) -> None:
         """Notify an optional runtime archive without affecting simulation."""
@@ -178,6 +180,12 @@ class SimEngine:
             self._director_story_limit_sec = None
             self.configure_seed(scenario.get("default_seed", self._seed) if seed is None else seed)
             load_scenario_into_engine(self, scenario, _now_iso)
+            self.onboard_preflight.close()
+            # Only the maritime convoy scenario includes this preflight rehearsal.
+            if scenario.get("id") == "maritime-convoy-air-defense":
+                self.onboard_preflight = OnboardPreflight()
+            else:
+                self.onboard_preflight = OnboardPreflight(enabled=False)
 
     def set_director_story_limit(self, limit_sec: float | None) -> None:
         """Limit narrative time without changing route navigation or physical time."""
@@ -441,6 +449,8 @@ class SimEngine:
 
     def _tick(self, dt: float) -> None:
         """Advance simulated time using bounded, schedule-aligned physics steps."""
+        if self.onboard_preflight.blocked:
+            return
         requested = float(dt)
         if requested <= 0:
             return
@@ -463,11 +473,23 @@ class SimEngine:
             if step_dt <= 1e-9:
                 break
             self._tick_once(step_dt)
+            if self.onboard_preflight.blocked:
+                break
             if float(self.clock.get("elapsed_sec", 0) or 0) <= current:
                 break
 
     def _tick_once(self, dt: float) -> None:
         """Execute one bounded physical step; callers use :meth:`_tick`."""
+        if self.onboard_preflight.blocked:
+            return
+        next_story_time = float(self.clock.get("scenario_elapsed_sec", self.clock.get("elapsed_sec", 0)) or 0) + dt
+        for asset in self.assets.values():
+            window = asset.get("_motion_window") or {}
+            if (asset.get("status") == "staged" and not window.get("activate_on_follow")
+                    and window and next_story_time >= float(window.get("start_sec", 0) or 0)
+                    and ("UAV" in str(asset.get("id", "")).upper() or "无人机" in str(asset.get("role", "")))):
+                if self.onboard_preflight.ensure(asset, self.clock.get("run_id")):
+                    return
         controls = self.scenario_story.get("demo_controls") or {}
         duration = float(controls.get("duration_sec", 0) or 0)
         if controls.get("auto_stop") and duration > 0 and not self._director_story_hold:
@@ -1498,6 +1520,7 @@ class SimEngine:
                     "launch_from_asset": task.get("launch_from_asset"),
                     "message": "是否派出补充侦察无人机跟踪该目标？",
                 }
+                self.onboard_preflight.ensure(asset, self.clock.get("run_id"), target_id)
                 continue
             asset["_follow_pending_prompt"] = None
             if asset.get("status") in {"staged", "holding"}:
@@ -1824,7 +1847,9 @@ class SimEngine:
     def get_state(self) -> dict:
         """Return current full simulation truth state for internal consumers."""
         with self._lock:
-            return build_internal_state(self)
+            state = build_internal_state(self)
+            state["onboard_recovery"] = self.onboard_preflight.snapshot()
+            return state
 
     def get_operator_state(self) -> dict:
         """Return operator-visible state without hidden threat truth."""
@@ -1835,6 +1860,7 @@ class SimEngine:
             if track_id:
                 track["display_label"] = self._operator_label_for_track(track_id)
         state = build_operator_state(internal_state)
+        state["onboard_recovery"] = self.onboard_preflight.snapshot()
         policy = self._engagement_policy or {}
         asset_ids = list(policy.get("authorized_asset_ids") or [])
         weapon_names = list(policy.get("authorized_weapons") or [])
@@ -1942,6 +1968,8 @@ class SimEngine:
                 "participants": wave_participants,
             }
         prompts = self._operator_follow_launch_prompts(state.get("fused_tracks") or [])
+        if self.onboard_preflight.blocked:
+            prompts = []
         state["follow_launch_prompts"] = prompts
         state["follow_launch_prompt"] = prompts[0] if prompts else None
         warnings = [dict(value) for value in self._engagement_warnings.values()]
@@ -2071,6 +2099,8 @@ class SimEngine:
                 for track in candidates
             }:
                 return {"error": "target track is not eligible for follow launch"}
+            if self.onboard_preflight.ensure(asset, self.clock.get("run_id"), track_id):
+                return {"error": "机载 Agent 心跳异常，起飞前恢复尚未完成", "onboard_recovery": self.onboard_preflight.snapshot()}
             asset["_follow_launch_authorized_track_id"] = track_id
             asset["_follow_pending_prompt"] = None
             self.events.append({

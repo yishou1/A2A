@@ -48,6 +48,11 @@ _NACOS_REQUIRED_KEYS = (
     "heartbeat_ts",
     "heartbeat_at",
 )
+_NACOS_PRIORITY_TELEMETRY_KEYS = (
+    "resource_cpu_percent", "resource_memory_percent", "resource_gpu_available", "resource_gpu_percent",
+    "quality_success_rate", "quality_avg_latency_ms", "quality_tasks_completed", "quality_tasks_failed",
+    "resource_state", "resource_sampled_at",
+)
 
 
 def _wire_metadata(metadata: Dict[str, str]) -> Dict[str, str]:
@@ -64,6 +69,12 @@ def _wire_metadata(metadata: Dict[str, str]) -> Dict[str, str]:
     for key, value in normalized.items():
         if key.startswith((_LEASE_METADATA_PREFIXES + _CIRCUIT_METADATA_PREFIXES + _UNAVAILABLE_METADATA_PREFIXES)):
             compact[key] = value
+    # Retain scheduling measurements before optional verbose endpoint/model descriptions.
+    for key in _NACOS_PRIORITY_TELEMETRY_KEYS:
+        if key in normalized:
+            candidate = {**compact, key: normalized[key]}
+            if size(candidate) <= _NACOS_METADATA_LIMIT:
+                compact[key] = normalized[key]
     for key, value in normalized.items():
         if key in compact or key == "skills":
             continue

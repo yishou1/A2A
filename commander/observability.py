@@ -53,6 +53,24 @@ def append_trace(
     if limit and len(trace) > limit:
         trace = trace[-limit:]
     context["trace"] = trace
+    if event_type == "agent_selection_decided":
+        # Keep dispatch-time decisions after the ordinary trace tail rotates.
+        context.setdefault("selection_events", []).append(deepcopy(event))
+    recovery_types = {
+        "agent_heartbeat_lost", "agent_marked_unavailable", "agent_failover_reassigning",
+        "agent_late_response_ignored", "agent_call_attempt", "agent_call_completed", "agent_result_applied",
+    }
+    impacted = any(row.get("work_item") == fields.get("work_item")
+                   for row in context.get("recovery_events", []))
+    if event_type in recovery_types and (impacted or event_type in {
+        "agent_heartbeat_lost", "agent_marked_unavailable", "agent_failover_reassigning"
+    }):
+        # Separate compact evidence survives the ordinary 500-event trace tail.
+        context.setdefault("recovery_events", []).append({
+            key: deepcopy(value) for key, value in event.items()
+            if key in {"ts", "event_type", "workflow_id", "work_item", "role", "target",
+                       "failed_target", "status", "error", "attempt", "demo_injected"}
+        })
     try:
         from opentelemetry import trace as otel_trace
 

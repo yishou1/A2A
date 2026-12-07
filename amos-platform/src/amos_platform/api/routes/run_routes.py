@@ -50,6 +50,13 @@ def register_run_routes(bp: Any) -> None:
             return err(404, f"run not found: {run_id}"), 404
         return ok(manifest)
 
+    @bp.route("/api/v1/runs/<run_id>/scores", methods=["GET"])
+    def run_scores(run_id: str):
+        scores = get_runtime().get_run_scores(run_id)
+        if scores is None:
+            return err(404, f"run not found: {run_id}"), 404
+        return ok(scores), 200, {"Cache-Control": "no-store"}
+
     @bp.route("/api/v1/runs/<run_id>/report", methods=["GET"])
     def run_report(run_id: str):
         manifest = get_runtime().get_run_manifest_store().get(run_id)

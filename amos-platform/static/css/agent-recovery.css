@@ -1,0 +1,22 @@
+.agent-recovery { margin: 12px 0; padding: 14px; border: 1px solid #3d627b; border-radius: 10px; background: #102330; color: #e6eef5; }
+.agent-recovery[hidden] { display: none; }
+.agent-recovery header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.agent-recovery h3 { margin: 0; font-size: 15px; }
+.agent-recovery p { margin: 9px 0; line-height: 1.6; font-size: 12px; }
+.agent-recovery[data-state="recovered"] { border-color: #41b89a; }
+.agent-recovery[data-state="failed"] { border-color: #e77777; }
+.agent-recovery[data-state="executing"], .agent-recovery[data-state="reassigning"] { border-color: #e7b65d; }
+.agent-recovery-handoff { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.agent-recovery-node { padding: 8px 12px; border-radius: 6px; background: #192f40; overflow-wrap: anywhere; }
+.agent-recovery-node.failed { color: #ffaaaa; }
+.agent-recovery-node.replacement { color: #7fe4c4; }
+.agent-recovery details { border-top: 1px solid #355064; padding-top: 10px; margin-top: 10px; }
+.agent-recovery summary { cursor: pointer; font-size: 12px; }
+.agent-recovery ol { margin: 12px 0 0; padding-left: 24px; }
+.agent-recovery li { margin: 8px 0; font-size: 12px; overflow-wrap: anywhere; }
+.agent-recovery time { color: #a7bac9; margin-right: 10px; }
+.agent-recovery label { display: block; font-size: 12px; margin: 8px 0; }
+.agent-recovery select { max-width: 100%; background: #192f40; color: #e6eef5; padding: 6px; }
+.agent-recovery-tag { display: inline-block; margin-top: 5px; color: #ffd086; font-size: 11px; }
+.agent-recovery-tag.recovered { color: #7fe4c4; }
+.agent-recovery-error { color: #ffaaaa; }

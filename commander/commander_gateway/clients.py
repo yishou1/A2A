@@ -128,6 +128,13 @@ class AmosClient(_JsonHttpClient):
 
 
 class CommanderClient(_JsonHttpClient):
+    def get_agent_toolboxes(self) -> dict:
+        return self._request("GET", "/agent-toolboxes", service="COMMANDER")
+
+    def run_agent_tool(self, agent_id: str, algorithm_id: str, payload: dict) -> dict:
+        return self._request("POST", f"/agents/{agent_id}/algorithms/{algorithm_id}/run",
+                             service="COMMANDER", json_body=payload)
+
     def __init__(self, config: GatewayConfig) -> None:
         super().__init__(
             config.commander_base_url,
@@ -180,3 +187,7 @@ class CommanderClient(_JsonHttpClient):
             service="COMMANDER",
             json_body=payload,
         )
+
+    def inject_agent_fault(self, workflow_id: str, payload: dict) -> dict:
+        return self._request("POST", f"/workflows/{workflow_id}/agent-fault",
+                             service="COMMANDER", json_body=payload)

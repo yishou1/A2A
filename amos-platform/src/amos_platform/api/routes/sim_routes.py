@@ -27,6 +27,28 @@ def _seed_from_request(data: dict[str, Any], scenario: dict[str, Any]) -> int:
 def register_sim_routes(bp: Any) -> None:
     """Register basic simulation lifecycle, stream, and state routes."""
 
+    @bp.route("/api/v1/sim/onboard-recovery", methods=["GET"])
+    def onboard_recovery_state():
+        engine = get_engine()
+        with engine._lock:
+            return ok({"run_id": engine.clock.get("run_id"), "onboard_recovery": engine.onboard_preflight.snapshot()})
+
+    @bp.route("/api/v1/sim/onboard-recovery", methods=["POST"])
+    def onboard_recovery_action():
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            return err(400, "恢复参数必须为对象"), 400
+        engine = get_engine()
+        with engine._lock:
+            if not data.get("run_id") or data.get("run_id") != engine.clock.get("run_id"):
+                return err(409, "恢复请求不属于当前仿真"), 409
+            try:
+                result = engine.onboard_preflight.action(str(data.get("action") or "recover"),
+                    run_id=data["run_id"], recovery_id=data.get("recovery_id"))
+            except ValueError as exc:
+                return err(409, str(exc)), 409
+        return ok(result)
+
     @bp.route("/api/v1/sim/start", methods=["POST"])
     def sim_start():
         """Load a scenario and start the simulation engine."""

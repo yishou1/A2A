@@ -1,0 +1,23 @@
+.agent-heartbeat .card-heading p,.agent-heartbeat-message{margin:5px 0 0;font-size:11px;color:var(--text-soft);line-height:1.5}
+.agent-heartbeat-topology{display:grid;grid-template-columns:minmax(76px,.7fr) minmax(0,3fr);margin:14px 0 10px}
+.agent-heartbeat-monitor,.agent-heartbeat-node{border:1px solid var(--line);border-radius:4px;background:var(--surface-soft);padding:7px 8px;min-width:0;overflow-wrap:anywhere}
+.agent-heartbeat-monitor{display:grid;align-content:center;gap:5px;font:11px/1.4 system-ui}
+.agent-heartbeat-monitor small,.agent-heartbeat-identity small,.agent-heartbeat-note{font-size:10px;color:var(--text-soft)}
+.agent-heartbeat-peers{display:grid;gap:5px}
+.agent-heartbeat-route{display:grid;grid-template-columns:minmax(13px,.45fr) minmax(0,3.5fr);--heartbeat-signal:var(--text-soft)}
+.agent-heartbeat-route[data-health=ok]{--heartbeat-signal:#75daac}
+.agent-heartbeat-route[data-health=down]{--heartbeat-signal:#ff929b}
+.agent-heartbeat-node{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px;row-gap:3px;font:11px/1.35 system-ui}
+.agent-heartbeat-identity{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 6px;min-width:0}
+.agent-heartbeat-identity b{font-weight:500}
+.agent-heartbeat-status{display:flex;align-items:center;gap:5px;color:var(--heartbeat-signal)}
+.agent-heartbeat-status i,.agent-heartbeat-link i{display:block;width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.agent-heartbeat-note{grid-column:1/-1}
+.agent-heartbeat-link{position:relative;align-self:center;height:10px;overflow:hidden;color:var(--heartbeat-signal)}
+.agent-heartbeat-link::before{content:"";position:absolute;top:4px;inset-inline:0;border-top:1px solid currentColor;opacity:.65}
+.agent-heartbeat-route:not([data-health=ok]) .agent-heartbeat-link::before{border-top-style:dashed}
+.agent-heartbeat-link i{position:absolute;top:2px;right:0;opacity:0}
+.agent-heartbeat-pulse i{animation:agent-heartbeat-travel .7s linear}
+@keyframes agent-heartbeat-travel{0%{right:0;opacity:1}90%{right:calc(100% - 5px);opacity:1}100%{right:calc(100% - 5px);opacity:0}}
+@media(max-width:470px){.agent-heartbeat .card-heading{flex-wrap:wrap;gap:8px}.agent-heartbeat-node{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.agent-heartbeat-pulse i{animation:none}}

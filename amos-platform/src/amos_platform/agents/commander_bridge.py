@@ -498,6 +498,18 @@ class CommanderBridge:
     def resume_workflow(self, workflow_id: str, **options: Any) -> dict[str, Any]:
         return self.client.resume_workflow(workflow_id, **options)
 
+    def inject_agent_fault(self, workflow_id: str, payload: dict) -> dict:
+        return self.client.inject_agent_fault(workflow_id, payload)
+
+    def get_agent_toolboxes(self) -> dict:
+        from amos_platform.data.agent_toolboxes import build_agent_toolboxes
+        get_bindings = getattr(self.client, "get_agent_toolboxes", None)
+        backend = get_bindings() if get_bindings else {"error": True}
+        return build_agent_toolboxes(self.algorithm_catalog(), backend)
+
+    def run_agent_tool(self, agent_id: str, algorithm_id: str, payload: dict) -> dict:
+        return self.client.run_agent_tool(agent_id, algorithm_id, payload)
+
 
 __all__ = [
     "CommanderBridge",

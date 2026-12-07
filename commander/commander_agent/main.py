@@ -227,12 +227,16 @@ class CommanderAgent:
         )
 
     def _trace(self, event_type: str, **fields):
-        event = append_trace(
-            self.workflow_context,
-            event_type,
-            workflow_id=self.workflow_id,
-            **fields,
-        )
+        with self._checkpoint_lock:
+            event = append_trace(
+                self.workflow_context,
+                event_type,
+                workflow_id=self.workflow_id,
+                **fields,
+            )
+            observer = getattr(self, "recovery_observer", None)
+            if observer and "recovery_events" in self.workflow_context:
+                observer(self.workflow_context["recovery_events"])
         self._log_event_if_details(event_type, **fields)
         return event
 
@@ -944,6 +948,16 @@ class CommanderAgent:
         return success_count > 0
 
     def _delegate_leased_candidate(self, lease, role_needed: str, task_payload: dict, stream: bool = False):
+        decision = lease.target.get("_scheduling_decision") or {}
+        if decision:
+            self._trace(
+                "agent_selection_decided", role=role_needed, work_item=lease.work_item,
+                target=lease.instance_key, selected_at=lease.acquired_at,
+                policy=lease.target.get("_selection_policy", "unknown"),
+                candidates=deepcopy(lease.target.get("_scheduling_candidates") or [decision]),
+                skipped_instances=list(lease.target.get("_selection_skipped") or []),
+                required_skills=self._required_skills_from_payload(role_needed, task_payload),
+            )
         if self.lease_heartbeat_check_interval <= 0:
             success, error = self._delegate_remote_candidate(
                 role_needed,
@@ -996,6 +1010,21 @@ class CommanderAgent:
                 )
                 return success, error
             except queue.Empty:
+                injected = False
+                demo_lock = getattr(self, "_demo_fault_lock", None)
+                if demo_lock is not None:
+                    with demo_lock:
+                        key = (lease.instance_key, lease.work_item)
+                        if key in self._demo_faults:
+                            self._demo_faults.remove(key)
+                            injected = True
+                if injected and self.lease_manager.is_current(lease):
+                    error = RuntimeError(f"heartbeat lost for {lease.instance_key} (demo injected)")
+                    self._trace("agent_heartbeat_lost", role=role_needed, work_item=lease.work_item,
+                                target=self._candidate_label(lease.target), demo_injected=True,
+                                error=str(error))
+                    self._release_agent_lease(lease, available=False, error=error)
+                    return False, error
                 if not self.lease_manager.is_current(lease):
                     error = RuntimeError(f"Lease no longer active for {lease.instance_key}")
                     return False, error
@@ -2744,6 +2773,7 @@ class CommanderAgent:
             work_item=work_item,
             output_key=output_key,
             output_collection=True,
+            target=response.get("target"),
             status=response_status,
             error=response_error,
             duration_ms=duration_ms,

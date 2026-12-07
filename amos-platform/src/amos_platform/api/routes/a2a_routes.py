@@ -47,6 +47,24 @@ def register_a2a_routes(bp: Any) -> None:
         """Return active algorithms verified against their runtime health endpoints."""
         return ok(get_bridge().algorithm_catalog())
 
+    @bp.route("/api/v1/a2a/agent-toolboxes", methods=["GET"])
+    def agent_toolboxes():
+        return ok(get_bridge().get_agent_toolboxes())
+
+    @bp.route("/api/v1/a2a/agents/<agent_id>/algorithms/<algorithm_id>/run", methods=["POST"])
+    def run_agent_tool(agent_id: str, algorithm_id: str):
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get("inputs"), dict):
+            return err(400, "算法调用需要 inputs 对象"), 400
+        if not isinstance(data.get("params", {}), dict):
+            return err(400, "算法 params 必须为对象"), 400
+        allowed = {key: data[key] for key in ("inputs", "params", "version", "backend_type") if key in data}
+        result = get_bridge().run_agent_tool(agent_id, algorithm_id, allowed)
+        if result.get("error"):
+            status, message = normalize_upstream_error(result, "共享算法调用失败")
+            return err(status, message), status
+        return ok(result)
+
     @bp.route("/api/v1/a2a/workflows/submit", methods=["POST"])
     def a2a_workflow_submit():
         """Submit the current causal snapshot to the configured A2A backend.
@@ -93,3 +111,25 @@ def register_a2a_routes(bp: Any) -> None:
             status, message = normalize_upstream_error(result, "分析任务恢复失败")
             return err(status, message, {"backend": result}), status
         return ok(result)
+
+    @bp.route("/api/v1/a2a/workflows/<workflow_id>/agent-fault", methods=["POST"])
+    def a2a_agent_fault(workflow_id: str):
+        runtime = get_runtime()
+        brief = runtime.get_workflow_brief_view(workflow_id)
+        if brief.get("error") or not brief.get("agent_recovery", {}).get("current"):
+            return err(409, "当前任务不可演练或属于上一轮仿真"), 409
+        demo = brief.get("fault_demo") or {}
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            return err(400, "故障演练参数必须为对象"), 400
+        target = {key: str(data.get(key) or "") for key in ("instance_key", "work_item")}
+        if not demo.get("enabled") or not any(
+            all(row.get(key) == value for key, value in target.items())
+            for row in demo.get("targets", [])
+        ):
+            return err(409, "故障演练未开启或所选实例已不在执行该活动"), 409
+        result = runtime.get_bridge().inject_agent_fault(workflow_id, target)
+        if result.get("error"):
+            status, message = normalize_upstream_error(result, "故障注入失败")
+            return err(status, message), status
+        return ok(result), 202

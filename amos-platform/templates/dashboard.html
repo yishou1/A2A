@@ -7,6 +7,10 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/static/css/platform.css?v=20260913-clear2">
+<link rel="stylesheet" href="/static/css/onboard-recovery.css?v=20261130-continue">
+<link rel="stylesheet" href="/static/css/agent-toolbox.css?v=20261130-toolbox">
+<link rel="stylesheet" href="/static/css/agent-heartbeat.css?v=20261207-live">
+<link rel="stylesheet" href="/static/css/run-scores.css?v=20261207-candidate-round">
 <link rel="stylesheet" href="/static/css/authorization-dialog.css?v=20260907b">
 <link rel="stylesheet" href="/static/css/function-showcase.css?v=20260915c">
 <script src="/static/vendor/leaflet/leaflet.js"></script>
@@ -136,11 +140,24 @@
 
       <section class="workspace-panel" data-workspace-panel="agents" role="tabpanel" hidden>
         <div class="card"><div id="presentation-resource-counts" class="metric-strip four"></div></div>
+        <section class="card agent-heartbeat" id="agent-heartbeat" aria-labelledby="agent-heartbeat-title">
+          <div class="card-heading">
+            <div><h2 id="agent-heartbeat-title">Agent 心跳与连接</h2><p data-heartbeat-source>正在读取注册中心状态…</p></div>
+          </div>
+          <div class="agent-heartbeat-topology" aria-label="Commander 与 Agent 的连接">
+            <div class="agent-heartbeat-monitor"><strong>Commander</strong><small>注册中心观测</small></div>
+            <div class="agent-heartbeat-peers" data-heartbeat-peers></div>
+          </div>
+          <p class="agent-heartbeat-message" data-heartbeat-message role="status"></p>
+        </section>
         <div class="card">
-          <div class="card-heading"><div><span class="section-eyebrow">场景职责</span><h2>六种功能 Agent</h2></div><span id="functional-agent-count" class="status-chip neutral">0/6</span></div>
+          <div class="card-heading"><div><span class="section-eyebrow">共享算法库 · 按职责绑定</span><h2>Agent 算法工具箱</h2></div><span id="functional-agent-count" class="status-chip neutral">0/6</span></div>
+          <div id="agent-algorithm-toolbox" class="agent-toolbox" aria-label="Agent 算法工具箱"><div class="empty-state">正在读取 Agent 算法工具箱…</div></div>
+          <details class="presentation-details" hidden><summary>查看原有职责与流程技能</summary>
           <div id="scenario-functional-agents" class="agent-topology">
             <div class="empty-state">当前场景未配置功能 Agent</div>
           </div>
+          </details>
         </div>
         <details class="card presentation-details">
           <summary class="card-heading"><div><span class="section-eyebrow">部署关系 · 点击展开</span><h2>Agent—设备算力映射</h2></div><span id="agent-deployment-count" class="status-chip neutral">0</span></summary>
@@ -219,6 +236,7 @@
             <span>分析任务 ID <b id="wf-id">—</b></span>
           </div>
           <div id="wf-summary" class="agent-summary">当前仿真尚未进入后端分析检查点</div>
+          <details id="onboard-recovery-record" hidden><summary>机载 Agent 起飞前恢复记录</summary><ol id="onboard-recovery-record-events" class="onboard-recovery-events"></ol></details>
           <div class="workflow-actions">
             <label class="workflow-follow"><input id="wf-follow-current" type="checkbox" checked><span>跟随当前活动</span></label>
             <button id="btn-workflow-resume" class="btn btn-sm" type="button" hidden>恢复工作流</button>
@@ -267,6 +285,7 @@
       </section>
 
       <section class="workspace-panel" data-workspace-panel="evidence" role="tabpanel" hidden>
+        <div id="run-scores" class="run-scores" aria-label="本轮评分与选择依据"><div class="card empty-state">等待本轮评分记录</div></div>
         <div class="card report-card">
           <div class="card-heading">
             <div><span class="section-eyebrow">运行档案</span><h2>验收报告</h2></div>
@@ -420,6 +439,20 @@
   </div>
 </div>
 
+<dialog id="onboard-recovery-dialog" class="onboard-recovery-dialog authorization-panel" aria-labelledby="onboard-recovery-title" aria-describedby="onboard-recovery-message">
+  <header class="authorization-header"><div><span class="section-eyebrow">机载 Agent 仿真 · 起飞前自检</span><h2 id="onboard-recovery-title">无人机机载 Agent 故障告警</h2></div><span id="onboard-recovery-status" class="status-chip neutral">起飞暂停</span></header>
+  <div class="onboard-recovery-body">
+  <div id="onboard-recovery-asset" class="onboard-recovery-asset"></div>
+  <p id="onboard-recovery-message"></p>
+  <p id="onboard-recovery-countdown" class="onboard-recovery-countdown" role="status" aria-live="polite"></p>
+  <ol id="onboard-recovery-steps" class="onboard-recovery-steps" aria-label="故障恢复进度"></ol>
+  <dl class="authorization-details onboard-recovery-nodes"><div><dt>失联机载实例</dt><dd id="onboard-recovery-primary"></dd></div><div><dt>恢复执行实例</dt><dd id="onboard-recovery-standby"></dd></div></dl>
+  <details><summary>查看恢复详情</summary><ol id="onboard-recovery-events" class="onboard-recovery-events"></ol></details>
+  <p id="onboard-recovery-error" class="onboard-recovery-error" role="alert"></p>
+  </div>
+  <footer class="authorization-actions"><button id="onboard-recovery-action" class="btn btn-primary" type="button" autofocus>立即恢复</button></footer>
+</dialog>
+
 <footer class="bottombar">
   <div class="status"><span class="live-dot" id="live-dot"></span><span id="status-text">就绪</span></div>
   <div class="status status-summary">
@@ -430,13 +463,17 @@
   </div>
 </footer>
 
-<script src="/static/js/api/platform-api.js?v=20260915-rtdetr"></script>
+<script src="/static/js/api/platform-api.js?v=20261130-agent-recovery"></script>
 <script src="/static/js/map/tactical-symbols.js?v=20260825b"></script>
 <script src="/static/js/map/platform-map.js?v=20260914-scenario3-swarm-flow"></script>
 <script src="/static/js/panels/platform-panels.js?v=20260911c"></script>
-<script src="/static/js/workflow/commander-workflow.js?v=20261027-native-attack-plan"></script>
+<script src="/static/js/workflow/commander-workflow.js?v=20261130-agent-recovery"></script>
 <script src="/static/js/panels/function-showcase.js?v=20260915c"></script>
 <script src="/static/js/knowledge/synapserag-traces.js?v=20261008-source-label"></script>
-<script src="/static/js/app/platform.js?v=20261016-rtdetr-merged"></script>
+<script src="/static/js/panels/onboard-recovery.js?v=20261130-continue"></script>
+<script src="/static/js/panels/agent-toolbox.js?v=20261130-toolbox-simple"></script>
+<script src="/static/js/panels/agent-heartbeat.js?v=20261207-live"></script>
+<script src="/static/js/panels/run-scores.js?v=20261207-agent-scores"></script>
+<script src="/static/js/app/platform.js?v=20261201-quality"></script>
 </body>
 </html>

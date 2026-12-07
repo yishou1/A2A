@@ -27,8 +27,10 @@ class AlgorithmLibraryClient:
     def __init__(self, settings: Optional[AlgolibSettings] = None) -> None:
         self.settings = settings or AlgolibSettings.load()
 
-    def list_algorithms(self) -> list[dict[str, Any]]:
+    def list_algorithms(self, *, active_only: Optional[bool] = None) -> list[dict[str, Any]]:
         if self.settings.transport == "direct":
+            if active_only is not None:
+                raise AlgorithmLibraryError("Active package discovery requires the algorithm-library gateway")
             # Direct mode has no catalog API; return synthetic active entries.
             from algolib_bridge.config import DEFAULT_DIRECT_ENDPOINTS
 
@@ -43,9 +45,12 @@ class AlgorithmLibraryClient:
                 for algorithm_id in DEFAULT_DIRECT_ENDPOINTS
             ]
         try:
+            options = {"timeout": self.settings.timeout_seconds}
+            if active_only is not None:
+                options["params"] = {"active_only": "true" if active_only else "false"}
             response = requests.get(
                 f"{self.settings.base_url}/algorithms",
-                timeout=self.settings.timeout_seconds,
+                **options,
             )
             response.raise_for_status()
             payload = response.json()

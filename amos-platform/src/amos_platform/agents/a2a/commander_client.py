@@ -145,4 +145,13 @@ class CommanderClient:
         body: dict[str, Any] = {k: v for k, v in kwargs.items() if v is not None}
         return self._post(f"/workflows/{workflow_id}/resume", body)
 
+    def inject_agent_fault(self, workflow_id: str, payload: dict) -> dict:
+        return self._post(f"/workflows/{workflow_id}/agent-fault", payload)
+
+    def get_agent_toolboxes(self) -> dict[str, Any]:
+        return self._get("/agent-toolboxes")
+
+    def run_agent_tool(self, agent_id: str, algorithm_id: str, payload: dict) -> dict:
+        return self._post(f"/agents/{agent_id}/algorithms/{algorithm_id}/run", payload)
+
 __all__ = ["CommanderClient"]

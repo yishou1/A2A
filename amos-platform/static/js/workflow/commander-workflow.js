@@ -29,6 +29,87 @@ window.PlatformWorkflow = (function () {
   var activeAnalysisSignature = null;
   var submitting = false;
   var notifiedTerminalKey = null;
+  var recoveryNotices = new Set();
+  var faultSubmitting = false;
+
+  function recoveryLabel(state) {
+    return ({normal: "运行正常", detected: "检测到故障", reassigning: "故障接管中",
+      executing: "备用实例执行中", recovered: "任务已恢复", failed: "恢复未完成，需处理"})[state] || "等待恢复事件";
+  }
+
+  function renderAgentRecovery(view) {
+    var root = document.getElementById("wf-agent-recovery");
+    if (!root) return;
+    var recovery = view && view.agent_recovery || {};
+    var demo = view && view.fault_demo || {};
+    var episodes = recovery.episodes || [];
+    var current = recovery.current !== false && !(view && view.run && view.run.current === false);
+    root.hidden = !episodes.length && !(current && demo.enabled);
+    if (root.hidden) { root.innerHTML = ""; delete root.dataset.signature; return; }
+    var signature = JSON.stringify([view.workflow_id, recovery, demo, view.terminal, current, faultSubmitting]);
+    if (root.dataset.signature === signature) return;
+    root.dataset.signature = signature;
+    root.dataset.state = recovery.state || "normal";
+    var disclosure = {};
+    if (root.querySelectorAll) root.querySelectorAll("details[data-recovery-episode]").forEach(function (details) {
+      disclosure[details.dataset.recoveryEpisode] = details.open;
+    });
+    var demoOpen = root.querySelector && root.querySelector("details[data-recovery-demo][open]");
+    var oldSelector = root.querySelector && root.querySelector("#wf-fault-target");
+    var selectedTarget = oldSelector && oldSelector.value;
+    var html = '<header><h3>Agent 故障与恢复</h3><b>' + escapeHtml(recoveryLabel(recovery.state)) + '</b></header>';
+    if (!current) html += '<p>上一轮任务记录，不影响当前演示。</p>';
+    episodes.forEach(function (episode, index) {
+      var failed = (episode.failed_agents || []).join("、") || "故障实例未上报";
+      html += '<p><b>活动 ' + escapeHtml(episode.work_item) + '</b> · ' + escapeHtml(recoveryLabel(episode.state)) +
+        (episode.demo ? ' · 演练注入' : '') + '</p><div class="agent-recovery-handoff">' +
+        '<span class="agent-recovery-node failed">' + escapeHtml(failed) + ' · 故障记录</span><span>→ 任务接管 →</span>' +
+        '<span class="agent-recovery-node replacement">' + escapeHtml(episode.replacement_agent || "等待可用备用实例") + '</span></div>' +
+        '<p>接管耗时：' + escapeHtml(formatDuration(episode.takeover_ms) || "未完成／未计时") +
+        ' · 任务恢复耗时：' + escapeHtml(formatDuration(episode.recovery_ms) || "等待有效结果应用") + '</p>' +
+        '<details data-recovery-episode="' + escapeHtml(episode.id) + '"' +
+        ((Object.prototype.hasOwnProperty.call(disclosure, episode.id) ? disclosure[episode.id] : index === episodes.length - 1) ? ' open' : '') +
+        '><summary>恢复事件与证据（' +
+        (episode.events || []).length + ' 条）</summary><ol>' + (episode.events || []).map(function (event) {
+          return '<li><time>' + escapeHtml(event.timestamp || "时间未上报") + '</time><b>' + escapeHtml(event.label) +
+            '</b> ' + escapeHtml(event.agent || "") + (event.message ? '<br>' + escapeHtml(event.message) : '') + '</li>';
+        }).join("") + '</ol></details>';
+      var noticeKey = [view.workflow_id, episode.id, episode.state].join(":");
+      if (current && !recoveryNotices.has(noticeKey)) {
+        recoveryNotices.add(noticeKey);
+        document.dispatchEvent(new CustomEvent("amos:agent-recovery", {detail: {
+          workflow_id: view.workflow_id, work_item: episode.work_item,
+          state: episode.state, message: recoveryLabel(episode.state),
+        }}));
+      }
+    });
+    if (episodes.length) html += '<p role="status" aria-live="polite">' + escapeHtml(recoveryLabel(recovery.state)) +
+      '。接管成功不代表原故障实例已重新上线。</p>';
+    if (current && demo.enabled && !view.terminal) {
+      html += '<details data-recovery-demo' + (demoOpen ? ' open' : '') + '><summary>演练控制</summary><p>向选定租约注入一次心跳失效，执行现有失败释放和重指派流程。不会停止进程；请提前准备同技能备用 Agent。</p>' +
+        '<label>正在执行的实例 <select id="wf-fault-target">' + (demo.targets || []).map(function (target) {
+          return '<option value="' + escapeHtml(JSON.stringify({instance_key: target.instance_key, work_item: target.work_item})) + '">' +
+            escapeHtml(target.instance_key + " · " + target.work_item) + '</option>';
+        }).join("") + '</select></label><button type="button" class="btn btn-sm" data-agent-fault' +
+        (faultSubmitting || !(demo.targets || []).length ? ' disabled' : '') + '>注入一次心跳故障</button></details>';
+    }
+    html += '<p id="wf-fault-message" class="agent-recovery-error" role="status"></p>';
+    root.innerHTML = html;
+    var newSelector = root.querySelector && root.querySelector("#wf-fault-target");
+    if (newSelector && selectedTarget && Array.from(newSelector.options).some(function (option) { return option.value === selectedTarget; })) {
+      newSelector.value = selectedTarget;
+    }
+  }
+
+  function recoveryActivityTag(item, view) {
+    var owner = viewCache[String(item._timeline_workflow_id || view.workflow_id)] || view;
+    var episodes = owner.agent_recovery && owner.agent_recovery.episodes || [];
+    var match = episodes.filter(function (episode) {
+      return [item.activity_id, item.work_item].filter(Boolean).map(String).indexOf(episode.work_item) >= 0;
+    }).pop();
+    return match ? '<small class="agent-recovery-tag ' + escapeHtml(match.state) + '">' +
+      escapeHtml(match.state === "recovered" ? "曾发生接管 · 有效结果已应用" : recoveryLabel(match.state)) + '</small>' : '';
+  }
   var workflowTasks = [
     {phase:"OBSERVE", label:"观察与识别", subtitle:"第1阶段", checkpoints:["MAR-CP-PERCEPTION", "CJR-CP-CUE", "CJR-CP-IDENTIFY", "AMP-CP-PERCEPTION", "BOR-CP-DETECT"]},
     {phase:"ORIENT", label:"航迹评估", subtitle:"第2阶段", checkpoints:["MAR-CP-ASSESS", "CJR-CP-FUSION", "AMP-CP-ASSESS", "BOR-CP-TRACK"]},
@@ -1341,6 +1422,7 @@ window.PlatformWorkflow = (function () {
         '<small class="workflow-activity-phase">' + escapeHtml(itemPhaseLabel) + '</small>' +
         (timing ? '<small class="workflow-activity-timing">' + escapeHtml(timing) + '</small>' : '') +
         '<small class="workflow-activity-desc">' + escapeHtml(description) + '</small>' +
+        recoveryActivityTag(item, view) +
         (item.error ? '<em>' + escapeHtml(item.error) + '</em>' : '') +
         '<span class="workflow-activity-meta"><span class="workflow-state-tag">' + escapeHtml(statusLabel(state)) + '</span></span></span>' +
       '</button>';
@@ -1615,6 +1697,7 @@ window.PlatformWorkflow = (function () {
           : "已完成 " + (counts.completed || 0) + "/" + (counts.total || 0) + " · " + statusLabel(view.status));
     renderSubmission(view.submission);
     renderActivities(view);
+    renderAgentRecovery(view);
     renderResults(view.result);
     renderEvidenceViews(view);
     document.dispatchEvent(new CustomEvent("amos:workflow-view", {detail: view}));
@@ -1638,6 +1721,14 @@ window.PlatformWorkflow = (function () {
       if (generation != null && previous && API.getWorkflowBrief) {
         var brief = await API.getWorkflowBrief(id);
         if (generation !== viewGeneration || String(id) !== String(activeWorkflowId || "")) return null;
+        if (!brief.error && brief.agent_recovery) {
+          previous = Object.assign({}, previous, {agent_recovery: brief.agent_recovery, fault_demo: brief.fault_demo});
+          viewCache[String(id)] = previous;
+          if (String(id) === String(workflowId || "")) {
+            renderAgentRecovery(previous);
+            renderActivities(previous);
+          }
+        }
         if (!brief.error && brief.status === previous.status &&
             (previous.terminal || Date.now() - (viewFetchedAt[String(id)] || 0) < 6000)) return previous;
       }
@@ -1690,6 +1781,8 @@ window.PlatformWorkflow = (function () {
     activeAnalysisSignature = null;
     runHistoryGeneration += 1;
     notifiedTerminalKey = null;
+    recoveryNotices.clear();
+    renderAgentRecovery(null);
     sessionStorage.removeItem("amos.workflow.current");
     setBadge(document.getElementById("wf-status-badge"), "");
     var state = document.getElementById("wf-state");
@@ -1857,6 +1950,27 @@ window.PlatformWorkflow = (function () {
   function init(api, initOptions) {
     API = api;
     options = initOptions || {};
+    var recoveryRoot = document.getElementById("wf-agent-recovery");
+    if (recoveryRoot) recoveryRoot.addEventListener("click", async function (event) {
+      var button = event.target.closest("[data-agent-fault]");
+      if (!button || faultSubmitting || !API.injectAgentFault || !lastView) return;
+      var selector = document.getElementById("wf-fault-target");
+      if (!selector || !selector.value) return;
+      var id = workflowId;
+      faultSubmitting = true;
+      button.disabled = true;
+      try {
+        await API.injectAgentFault(id, JSON.parse(selector.value));
+        var message = document.getElementById("wf-fault-message");
+        if (id === workflowId && message) message.textContent = "故障注入已受理，等待租约监测与接管事件。";
+      } catch (error) {
+        var errorRoot = document.getElementById("wf-fault-message");
+        if (id === workflowId && errorRoot) errorRoot.textContent = errorMessage(error);
+      } finally {
+        faultSubmitting = false;
+        button.disabled = false;
+      }
+    });
     document.querySelectorAll("[data-workflow-tab]").forEach(function (button) {
       button.addEventListener("click", function () { selectTab(this.dataset.workflowTab); });
     });

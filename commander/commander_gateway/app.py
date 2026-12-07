@@ -112,6 +112,14 @@ def build_gateway_app(
 
     control = Depends(require_control_token)
 
+    @app.get("/gateway/v1/agent-toolboxes", dependencies=[control])
+    def agent_toolboxes():
+        return gateway_service.get_agent_toolboxes()
+
+    @app.post("/gateway/v1/agents/{agent_id}/algorithms/{algorithm_id}/run", dependencies=[control])
+    def run_agent_tool(agent_id: str, algorithm_id: str, payload: dict):
+        return gateway_service.run_agent_tool(agent_id, algorithm_id, payload)
+
     @app.get("/gateway/v1/ready")
     async def ready():
         return {"status": "ok"}
@@ -167,6 +175,10 @@ def build_gateway_app(
             "workflow_id": workflow_id,
             "work_list": gateway_service.get_work_list(workflow_id),
         }
+
+    @app.post("/gateway/v1/workflows/{workflow_id}/agent-fault", status_code=202, dependencies=[control])
+    def inject_agent_fault(workflow_id: str, payload: dict):
+        return gateway_service.inject_agent_fault(workflow_id, payload)
 
     @app.get(
         "/gateway/v1/workflows/{workflow_id}/trace",

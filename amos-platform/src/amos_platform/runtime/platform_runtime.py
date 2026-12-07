@@ -26,6 +26,7 @@ class PlatformRuntime:
     _run_manifest_store: Any = None
     _workflow_locks: Any = field(default_factory=lambda: [threading.RLock() for _ in range(32)], repr=False)
     _workflow_cache_lock: Any = field(default_factory=threading.RLock, repr=False)
+    _score_locks: Any = field(default_factory=lambda: [threading.RLock() for _ in range(32)], repr=False)
     _workflow_views: Any = field(default_factory=OrderedDict, repr=False)
     _workflow_projections: Any = field(default_factory=dict, repr=False)
 
@@ -40,7 +41,18 @@ class PlatformRuntime:
     def get_workflow_brief_view(self, workflow_id: str) -> dict[str, Any]:
         """Browser lifecycle poll; terminal result verification stays in full view."""
         payload = self.get_bridge().get_workflow_brief(workflow_id)
-        return {**payload, "workflow_id": workflow_id}
+        from amos_platform.agents.a2a.agent_recovery import build_agent_recovery
+        from amos_platform.agents.a2a.workflow_run_store import get_workflow_run_store
+        submission = get_workflow_run_store().get(workflow_id) or {}
+        run_id = submission.get("run_id") or payload.get("run_id")
+        current_run_id = self.get_engine().clock.get("run_id")
+        recovery = build_agent_recovery(
+            payload.get("recovery_events", []), workflow_id=workflow_id,
+            status=payload.get("status"), run_id=run_id,
+            current=bool(run_id and current_run_id and run_id == current_run_id),
+        )
+        return {**{k: v for k, v in payload.items() if k != "recovery_events"},
+                "workflow_id": workflow_id, "agent_recovery": recovery}
 
     def resume_workflow(self, workflow_id: str, **options: Any) -> dict[str, Any]:
         with self._workflow_locks[hash(workflow_id) % len(self._workflow_locks)]:
@@ -223,6 +235,11 @@ class PlatformRuntime:
             current_run_id=current_run_id,
             algorithm_catalog=bridge.algorithm_catalog() if hasattr(bridge, "algorithm_catalog") else None,
         )
+        if hasattr(bridge, "get_workflow_brief"):
+            brief = self.get_workflow_brief_view(workflow_id)
+            if not brief.get("error") and brief.get("agent_recovery", {}).get("episodes"):
+                view["agent_recovery"] = brief["agent_recovery"]
+            view["fault_demo"] = brief.get("fault_demo", {"enabled": False, "targets": []})
         self.record_workflow_view(view)
         if completed and status.get("result") and projection.get("status") == "completed":
             with self._workflow_cache_lock:
@@ -269,6 +286,66 @@ class PlatformRuntime:
         """Receive lifecycle transitions, including background completion."""
         self.record_engine_state(status=status)
 
+    def capture_run_scoring_evidence(self) -> None:
+        from amos_platform.data.scenario_repository import get_scenario
+        from amos_platform.runtime.scoring import capture_evidence
+        engine = self.get_engine()
+        if not all(hasattr(engine, key) for key in ("_lock", "events", "weapons")):
+            return
+        with engine._lock:
+            run_id = str(engine.clock.get("run_id") or "")
+            if not run_id:
+                return
+            existing = self.get_run_manifest_store().get(run_id)
+            if not existing:
+                scenario = get_scenario(str(engine.clock.get("scenario_id") or "")) or {}
+                existing = self.get_run_manifest_store().begin_run(
+                    {**self.context.to_dict(), "run_id": run_id, "scenario_id": engine.clock.get("scenario_id")},
+                    scenario_name=scenario.get("name"), lifecycle_status=engine.clock.get("lifecycle") or "ready",
+                )
+            frozen = (existing.get("scoring_evidence") or {}).get("rules")
+            snapshot = capture_evidence(engine, get_scenario(str(engine.clock.get("scenario_id") or "")) or {}, frozen_rules=frozen)
+        self.get_run_manifest_store().record_scoring_evidence(run_id, snapshot)
+
+    def get_run_scores(self, run_id: str) -> dict[str, Any] | None:
+        if str(self.get_engine().clock.get("run_id") or "") == str(run_id):
+            self.capture_run_scoring_evidence()
+        with self._score_locks[hash(run_id) % len(self._score_locks)]:
+            from amos_platform.agents.a2a.workflow_view import build_workflow_view
+            from amos_platform.runtime.scoring import rules
+            store = self.get_run_manifest_store()
+            manifest = store.get(run_id)
+            if not manifest:
+                return None
+            if manifest.get("mode") == "dispatch_diagnostic":
+                return manifest["scores"]
+            config = rules()
+            if config.get("version") == "demo-quality-v2":
+                if not manifest.get("quality_evaluation"):
+                    store.activate_quality_evaluation(run_id, config)
+                # Backfill scalar quality evidence from stored upstream outputs, never run an Agent again.
+                for view in manifest.get("workflow_views") or []:
+                    if view.get("quality_observations_collected") or view.get("status") != "completed":
+                        continue
+                    roles = {row.get("role") for row in view.get("scoring_observations") or []}
+                    if not roles.intersection({"tactical_intelligence", "track_threat", "decision_planning"}):
+                        continue
+                    try:
+                        bridge = self.get_bridge()
+                        status = bridge.get_workflow(view["workflow_id"])
+                        if status.get("error") or status.get("status") != "completed":
+                            continue
+                        projected = build_workflow_view(
+                            status, work_list=status.get("work_list") or bridge.get_work_list(view["workflow_id"]),
+                            trace=status.get("trace") or [], submission={"run_id": run_id}, current_run_id=run_id,
+                        )
+                        store.record_workflow_quality(run_id, view["workflow_id"], projected["quality_observations"])
+                    except (RuntimeError, ValueError, OSError, KeyError):
+                        # Missing historical upstream evidence remains pending and can be retried.
+                        continue
+                manifest = store.get(run_id)
+            return manifest.get("scores")
+
     def record_engine_state(self, *, status: str | None = None) -> dict[str, Any] | None:
         """Update lifecycle and operator-safe alerts for the active engine run."""
         if self._engine is None:
@@ -279,11 +356,13 @@ class PlatformRuntime:
         store = self.get_run_manifest_store()
         if store.get(run_id) is None:
             return None
-        return store.record_lifecycle(
+        result = store.record_lifecycle(
             run_id,
             status or str(self._engine.clock.get("lifecycle") or "unknown"),
             alerts=self._engine.get_operator_state().get("alerts") or [],
         )
+        self.capture_run_scoring_evidence()
+        return result
 
     def record_director_state(self, state: dict[str, Any]) -> dict[str, Any] | None:
         run_id = str(state.get("run_id") or "")
