@@ -92,6 +92,7 @@ struct ResourceRequirementsSpec {
     std::optional<int> min_vram_mb;
     std::optional<int> recommended_vram_mb;
     std::optional<int> disk_mb;
+    std::optional<double> min_bandwidth_mbps;
 };
 
 struct ModelProfileSpec {

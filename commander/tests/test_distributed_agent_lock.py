@@ -66,7 +66,10 @@ class DistributedAgentLockTest(unittest.TestCase):
         try:
             cls.redis.ping()
         except redis.RedisError as exc:
-            raise unittest.SkipTest(f"Redis is unavailable: {exc}")
+            message = f"Acceptance Redis is unavailable ({type(exc).__name__})"
+            if os.getenv("A2A_REQUIRE_TEST_REDIS") == "1":
+                raise RuntimeError(message) from None
+            raise unittest.SkipTest(message) from None
 
     def setUp(self):
         self.prefix = f"a2a:test-lock:{uuid4().hex}"

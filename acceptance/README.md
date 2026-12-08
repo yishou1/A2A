@@ -18,9 +18,53 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/accept-generic.ps1
 ```
 
-入口会把已存在的数据、标准和脚本送入当前核心容器，使用独立注册表和执行日志。每轮使用新的输出目录，不改变项目活动注册表，不启动仿真或执行业务工作流。结果保存在 `.runtime/generic-acceptance/<run-id>/`，最新报告位置记录在 `.runtime/generic-acceptance/latest-report.txt`。
+入口会把已存在的数据、标准和脚本送入当前核心容器。每轮独立保存输入、注册表、执行日志和报告。结果保存在 `.runtime/generic-acceptance/<run-id>/`，最新报告位置记录在 `.runtime/generic-acceptance/latest-report.txt`。
+
+PowerShell 入口支持通过 `-OutputRoot` 指定主机上的报告目录，并从核心容器读取容器内的工作目录。直接运行 Python 脚本时，可以用 `--algolib` 指定自定义构建目录里的可执行文件，用 `--inputs` 指定包含 `generic_criteria.json` 和 `public_data` 的输入目录。
 
 测试不自动下载数据。源码交付已包含数据；只有有意更新来源时才运行 `python scripts/fetch_generic_acceptance_data.py --refresh`。
+
+## NFR-01 资源画像复核
+
+[复测附录 A 基线](b0172a7_resource_profile_baseline.json)记录了附录列出的算法 ID 和当时缺失的字段。使用仓库根目录执行静态检查：
+
+```powershell
+python scripts/audit_algorithm_readiness.py --catalog-only --resource-baseline acceptance/b0172a7_resource_profile_baseline.json --output .runtime/acceptance-resource-baseline.json
+```
+
+用 `--active-registry-snapshot <文件>` 加入当前活动登记快照。快照应包含 `algorithms` 数组和各记录的算法 ID、版本、后端类型及资源画像字段。附录只列算法 ID，输出会保留当前每张候选卡片和每条登记记录的版本与后端。`baseline_field_gaps` 中的空数组表示该候选记录现有声明通过了对应字段的格式检查，仍需单独核对声明的测量依据。
+
+### 原复测登记证据
+
+`b0172a7` 复测报告引用了 `evidence/nfr_acceptance/NFR-01_model_catalog.csv` 和 `NFR-01_result.json`。补证时收集原目录中的这两份文件，并记录对应提交、环境和采集时间。有活动登记 JSON 时一并保留，使用算法 ID、版本和后端类型核对记录。附录 A 的 18 个算法 ID 和当前环境的 42 条活动登记分别保留，当前环境的记录只用于对照。确认 `codex_version_probe` 是否属于正式资产清单，以原登记或原测试执行记录为准。
+
+### 通用样例带宽复测口径
+
+测试说明要求记录模型所需的带宽，但提供的两份材料均未给出 NFR-01 的单资产最低带宽阈值。通信性能测试记录的是调用时延和实际吞吐量，作为独立证据保存。
+
+对通用样例，正式复测前由验收方确认请求数据及其字节数、并发数、上下行限速方式、每档轮数、时延阈值和结果校验规则。复测记录每档的成功数、总调用数、最大时延和限速位置。最低通过档位按确认后的规则判断，记录单位、测量条件和证据文件。只有验收方确认该工作负载可用于对应资产声明后，才将其作为 `min_bandwidth_mbps` 的取值依据。
+
+2026-12-08 的 Iris 样例使用同一份 12,910 字节的 K-Means 请求，每轮 5 个并发，每档 3 轮，单次时限 5 秒。应用层对 HTTP 请求体和响应体分别限速。64 kbit/s 通过 6/15 次，128 和 256 kbit/s 各通过 15/15 次。128 kbit/s 是这次测试的最低通过档位，结果适用于该样例和限速位置。
+
+## 源码路径静态检查
+
+在仓库根目录运行以下命令：
+
+~~~powershell
+python tests_nfr_acceptance/run_nfr_acceptance.py --path-audit .runtime/NFR-09-path-audit.csv
+~~~
+
+也可以从其他目录通过脚本的绝对路径调用。路径扫描以脚本所属仓库为根目录，输出参数中的相对路径以当前工作目录为准。CSV 保留文件及行号，并区分源码命中、Python 文档字符串、注释、测试夹具和生成证据。实际可移植性以相应入口的迁移测试为准。
+
+## 通用服务契约审计
+
+目录审计会比较 algorithmrepo 和 commander 中四个通用服务源文件的 LF 归一化摘要。结果写入 shared_contract_audit，只报告是否漂移，不自动覆盖任一份实现。当前通用聚类、FedAvg 和 HTTP 服务实现一致，service_predictors.py 仍需由对应模块负责人确认其差异是否有意。
+
+通用公开数据报告还会记录成功调用的最小、中位数和最大应用层耗时。这些字段是本轮观测值，不是生产 SLA，也不会替代复杂 Agent 链路的正式性能复测。
+
+当前映射审计结果为 algorithmrepo 10/28、commander 28/28。缺失的 18 个功能编号已保留在 acceptance-mapping-followup-20261208.json 中，不能依据名称推断算法归属。
+
+三周期规则另有一个中性本地夹具测试。它只使用两个无业务含义的内存对象，验证主对象连续三次无响应后记录故障，并在备用对象响应时记录恢复。它不启动、注册或替换项目中的 Agent。
 
 ## 验证内容
 

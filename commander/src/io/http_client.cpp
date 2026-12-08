@@ -5,6 +5,7 @@
 #include <memory>
 #include <regex>
 #include <string>
+#include <system_error>
 
 #include <httplib.h>
 
@@ -132,7 +133,12 @@ Status HttpClient::DownloadFile(const std::string& url,
         return ensure_status;
     }
 
-    std::ofstream out(dest_path, std::ios::out | std::ios::binary | std::ios::trunc);
+    auto staging_directory = TemporaryDirectory::Create(dest_path.parent_path());
+    if (!staging_directory.ok()) {
+        return staging_directory.status();
+    }
+    const auto staged_file = staging_directory.value().path() / "content";
+    std::ofstream out(staged_file, std::ios::out | std::ios::binary | std::ios::trunc);
     if (!out.is_open()) {
         return Status::Error(ErrorCode::kIoError,
                              "Cannot open dest file for writing: " +
@@ -157,6 +163,11 @@ Status HttpClient::DownloadFile(const std::string& url,
             return true;
         });
 
+    out.close();
+    if (write_error || !out) {
+        return Status::Error(ErrorCode::kIoError,
+                             "DownloadFile: write error to " + dest_path.generic_string());
+    }
     if (!response) {
         return MapTransportError(response.error(), url);
     }
@@ -166,9 +177,13 @@ Status HttpClient::DownloadFile(const std::string& url,
             "DownloadFile: server returned HTTP " + std::to_string(response->status) +
                 " for " + url + ".");
     }
-    if (write_error) {
+    // Publish only a fully written successful response. A failed transfer leaves the old file intact.
+    std::error_code publish_error;
+    std::filesystem::rename(staged_file, dest_path, publish_error);
+    if (publish_error) {
         return Status::Error(ErrorCode::kIoError,
-                             "DownloadFile: write error to " + dest_path.generic_string());
+                             "Cannot publish download to " + dest_path.generic_string() +
+                                 ": " + publish_error.message());
     }
     return Status::Ok();
 }

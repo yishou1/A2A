@@ -1,0 +1,24 @@
+{
+  "source": "b0172a7非通过需求代码修复明细_V3.0.docx，附录A（NFR-01）",
+  "revision": "b0172a7",
+  "assets": {
+    "closed_loop_decision_advisor": ["params", "flops", "bandwidth_requirement", "compute_resource"],
+    "clustering_engine": ["bandwidth_requirement"],
+    "codex_version_probe": ["bandwidth_requirement"],
+    "compliance_authorization_core": ["params", "flops", "bandwidth_requirement", "compute_resource"],
+    "decision_planning_core": ["params", "flops", "bandwidth_requirement", "compute_resource"],
+    "execution_control_planner": ["params", "flops", "bandwidth_requirement", "compute_resource"],
+    "execution_rule_matcher": ["bandwidth_requirement"],
+    "graph_relation_reasoner": ["params", "flops", "bandwidth_requirement", "compute_resource"],
+    "intent_gaussian_naive_bayes": ["bandwidth_requirement"],
+    "mission_completion_scorer": ["params", "flops", "bandwidth_requirement", "compute_resource"],
+    "mission_feature_adapter": ["params", "flops", "bandwidth_requirement", "compute_resource"],
+    "multimodal_feature_fuser": ["flops", "bandwidth_requirement"],
+    "target_type_classifier": ["flops", "bandwidth_requirement"],
+    "threat_priority_random_forest": ["bandwidth_requirement"],
+    "track_state_updater": ["flops", "bandwidth_requirement"],
+    "trajectory_linear_predictor": ["bandwidth_requirement"],
+    "trajectory_predictor": ["flops", "bandwidth_requirement"],
+    "xbd_damage_assessor": ["params", "flops", "bandwidth_requirement", "compute_resource"]
+  }
+}

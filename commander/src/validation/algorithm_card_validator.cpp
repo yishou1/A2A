@@ -1,6 +1,7 @@
 #include "algolib/validation/algorithm_card_validator.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -396,6 +397,16 @@ Result<AlgorithmCard> ParseAlgorithmCard(const YAML::Node& root) {
         if (root["resource_requirements"]["disk_mb"]) {
             resource_requirements.disk_mb =
                 root["resource_requirements"]["disk_mb"].as<int>();
+        }
+        if (const auto field = root["resource_requirements"]["min_bandwidth_mbps"]) {
+            const auto tag = field.Tag();
+            const double bandwidth = field.IsScalar() && tag != "!" && tag != "tag:yaml.org,2002:str"
+                ? field.as<double>(0.0) : 0.0;
+            if (!std::isfinite(bandwidth) || bandwidth <= 0.0) {
+                return Status::Error(ErrorCode::kInvalidArgument,
+                                     "resource_requirements.min_bandwidth_mbps must be a finite positive number.");
+            }
+            resource_requirements.min_bandwidth_mbps = bandwidth;
         }
         card.resource_requirements = std::move(resource_requirements);
     }

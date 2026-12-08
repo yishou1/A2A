@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import argparse
+import ast
 import csv
 import json
 import math
@@ -25,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "test_results_nfr"
 LOGS = OUT / "logs"
 ZIP_PATH = ROOT / "A2A_AMOS_NFR_test_results.zip"
+PATH_FINDING_FIELDS = ["file", "line", "pattern", "context", "snippet"]
 
 REQUIRED_FUNCTION_POINTS = [
     "初始检测",
@@ -746,8 +749,34 @@ def nfr08(env: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def python_docstring_columns(source: str) -> dict[int, tuple[int, int | None]]:
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return {}
+
+    columns = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if ast.get_docstring(node) is None:
+            continue
+        value = node.body[0].value
+        for line in range(value.lineno, value.end_lineno + 1):
+            start = value.col_offset if line == value.lineno else 0
+            end = value.end_col_offset if line == value.end_lineno else None
+            columns[line] = (start, end)
+    return columns
+
+
 def find_absolute_path_literals(root: Path) -> list[dict[str, Any]]:
-    patterns = re.compile(r"(?<![\w:/])[A-Za-z]:[\\/]|(?<![\w:/])/(?:mnt/[a-z]|home|Users)/")
+    # %-style log placeholders such as "%s:\n" do not denote drive paths.
+    # A UNC path has matching raw or escaped separator lengths in source text.
+    patterns = re.compile(
+        r"(?<![\w:/%])[A-Za-z]:[\\/]|(?<![\w:/])/(?:mnt/[a-z]|home|Users)/"
+        r'|(?<![\\\w.])(?:\\{2}[A-Za-z0-9][\w.-]*\\(?!\\)|\\{4}[A-Za-z0-9][\w.-]*\\{2}(?!\\))'
+        r'[^\\/:*?"<>|\s]+'
+    )
     skipped_dirs = {".git", ".venv", "__pycache__", "build", "dist", "node_modules", "vendor"}
     source_suffixes = {".py", ".sh", ".ps1", ".cpp", ".hpp", ".h", ".json", ".yaml", ".yml"}
     findings = []
@@ -767,18 +796,29 @@ def find_absolute_path_literals(root: Path) -> list[dict[str, Any]]:
                 demo_configuration = (base in {"commander", "algorithmrepo"}
                                       and relative.parts[1:] in {("demo", "pool_registry.json"), ("demo", "shared_registry.json")})
                 try:
-                    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                    source = path.read_text(encoding="utf-8-sig", errors="replace")
                 except OSError:
                     continue
-                for line_number, line in enumerate(lines, 1):
-                    if not patterns.search(line):
+                docstrings = {}
+                if path.suffix.lower() == ".py" and patterns.search(source):
+                    docstrings = python_docstring_columns(source)
+                for line_number, line in enumerate(source.splitlines(), 1):
+                    matches = list(patterns.finditer(line))
+                    if not matches:
                         continue
+                    start, end = docstrings.get(line_number, (-1, None))
                     if line.lstrip().startswith(("#", "//", "/*", "*")):
                         context = "comment"
                     elif generated_evidence:
                         context = "generated_evidence"
                     elif demo_configuration:
                         context = "demo_configuration"
+                    elif start >= 0 and all(
+                        len(line[:match.start()].encode("utf-8")) >= start
+                        and (end is None or len(line[:match.end()].encode("utf-8")) <= end)
+                        for match in matches
+                    ):
+                        context = "docstring"
                     else:
                         context = "test_or_fixture" if fixture else "source_to_review"
                     findings.append({
@@ -825,9 +865,7 @@ def nfr09(registry_entries: list[dict[str, Any]]) -> dict[str, Any]:
     write_json(OUT / "NFR-09_reuse_portability_test.json", reuse)
 
     findings = find_absolute_path_literals(ROOT)
-    write_csv(OUT / "NFR-09_hardcoded_dependency_findings.csv", findings, [
-        "file", "line", "pattern", "context", "snippet",
-    ])
+    write_csv(OUT / "NFR-09_hardcoded_dependency_findings.csv", findings, PATH_FINDING_FIELDS)
     result = {
         "case_id": "NFR-09",
         "requirement_sections": NFR_REQUIREMENTS["NFR-09"],
@@ -1165,7 +1203,17 @@ def package_zip() -> None:
                 zf.write(path, path.relative_to(OUT))
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--path-audit", type=Path, metavar="CSV",
+                        help="Write only the static path findings, without collecting runtime evidence.")
+    args = parser.parse_args(argv)
+    if args.path_audit is not None:
+        findings = find_absolute_path_literals(ROOT)
+        write_csv(args.path_audit, findings, PATH_FINDING_FIELDS)
+        print(json.dumps(dict(Counter(row["context"] for row in findings)), ensure_ascii=False))
+        return 0
+
     if OUT.exists():
         shutil.rmtree(OUT)
     LOGS.mkdir(parents=True, exist_ok=True)

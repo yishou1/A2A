@@ -23,13 +23,8 @@ EXPERIMENT_SEED = 20260821
 CLIENT_IDS = ["client-alpha", "client-bravo", "client-charlie"]
 
 
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def normalized_text_sha256(path: Path) -> str:
-    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def sigmoid(value: float) -> float:
@@ -172,7 +167,8 @@ def run_experiment(
         "experiment_script_sha256": normalized_text_sha256(Path(__file__).resolve()),
         "dataset": {
             "path": str(dataset_path.relative_to(ROOT)).replace("\\", "/"),
-            "sha256": sha256(dataset_path),
+            "sha256": normalized_text_sha256(dataset_path),
+            "sha256_format": "lf",
             "source": "deterministic_non_iid_logistic_reference_generator",
             "seed": DATASET_SEED,
             "train_clients": len(CLIENT_IDS),
@@ -193,7 +189,8 @@ def run_experiment(
         "final_evaluation": round_metrics[-1],
         "final_global_weights": {
             "path": str(weights_path.relative_to(ROOT)).replace("\\", "/"),
-            "sha256": sha256(weights_path),
+            "sha256": normalized_text_sha256(weights_path),
+            "sha256_format": "lf",
         },
     }
     metadata_path.write_text(

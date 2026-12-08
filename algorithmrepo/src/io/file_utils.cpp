@@ -1,8 +1,12 @@
 #include "algolib/io/file_utils.h"
 
+#include <atomic>
 #include <cctype>
+#include <chrono>
 #include <fstream>
 #include <sstream>
+#include <system_error>
+#include <utility>
 
 namespace algolib {
 namespace {
@@ -27,6 +31,38 @@ std::string StripFileScheme(const std::string& raw_value) {
 }
 
 }  // namespace
+
+TemporaryDirectory::TemporaryDirectory(std::filesystem::path path) : path_(std::move(path)) {}
+
+TemporaryDirectory::TemporaryDirectory(TemporaryDirectory&& other) noexcept
+    : path_(std::move(other.path_)) {
+    other.path_.clear();
+}
+
+TemporaryDirectory::~TemporaryDirectory() {
+    if (!path_.empty()) {
+        std::error_code ignored;
+        std::filesystem::remove_all(path_, ignored);
+    }
+}
+
+Result<TemporaryDirectory> TemporaryDirectory::Create(const std::filesystem::path& parent) {
+    static std::atomic<unsigned long long> sequence{0};
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        const auto timestamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        const auto nonce = sequence.fetch_add(1, std::memory_order_relaxed);
+        const auto directory = parent /
+            (".algolib-transfer-" + std::to_string(timestamp) + "-" + std::to_string(nonce));
+        std::error_code error;
+        if (std::filesystem::create_directory(directory, error)) {
+            return TemporaryDirectory(directory);
+        }
+        if (error) {
+            return Status::Error(ErrorCode::kIoError, "Cannot prepare transfer: " + error.message());
+        }
+    }
+    return Status::Error(ErrorCode::kIoError, "Cannot reserve a temporary transfer directory.");
+}
 
 Result<std::filesystem::path> FileUtils::NormalizeInputPath(
     const std::filesystem::path& raw_path) {

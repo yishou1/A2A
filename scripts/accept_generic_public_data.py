@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import statistics
 import subprocess
 import sys
 import time
@@ -39,20 +40,25 @@ def require(condition, message):
 class Acceptance:
     IDS = ('clustering_engine', 'federated_fedavg_aggregator')
 
-    def __init__(self, root, output):
+    def __init__(self, root, output, algolib=None, inputs=None):
         self.root, self.output = root, output
         self.output.mkdir(parents=True, exist_ok=True)
-        self.criteria_path = root / 'acceptance/generic_criteria.json'
-        self.criteria = json.loads(self.criteria_path.read_text())
-        self.data_root = root / 'acceptance/public_data'
-        self.manifest = json.loads((self.data_root / 'manifest.json').read_text())
+        inputs = inputs if inputs is not None else root / 'acceptance'
+        self.criteria_path = inputs / 'generic_criteria.json'
+        self.criteria = json.loads(self.criteria_path.read_text(encoding='utf-8'))
+        self.data_root = inputs / 'public_data'
+        self.manifest = json.loads((self.data_root / 'manifest.json').read_text(encoding='utf-8'))
         self.results, self.calls, self.observations = [], [], {}
         self.attempts = 0
-        self.cards = {name: yaml.safe_load((root / 'commander/examples' / name / '1.0.0/algorithm_card.yaml').read_text()) for name in self.IDS}
+        self.cards = {
+            name: yaml.safe_load((root / 'commander/examples' / name / '1.0.0/algorithm_card.yaml').read_text(encoding='utf-8'))
+            for name in self.IDS
+        }
         self.environment = dict(os.environ)
         self.environment.update(ALGOLIB_REGISTRY_PATH=str(output / 'registry.json'),
                                 ALGOLIB_EXECUTION_LOG_PATH=str(output / 'executions.jsonl'))
-        self.cli = root / 'commander/build/algolib'
+        executable = 'algolib.exe' if os.name == 'nt' else 'algolib'
+        self.cli = algolib if algolib is not None else root / 'commander/build' / executable
 
     def case(self, name, action):
         start = time.perf_counter()
@@ -85,6 +91,7 @@ class Acceptance:
 
     def prepare_library(self):
         require(not Path(self.environment['ALGOLIB_REGISTRY_PATH']).exists(), 'Use a fresh report directory; never overwrite an existing audit registry')
+        require(self.cli.is_file(), f'AlgoLib executable not found at {self.cli}. Set --algolib to the executable in your build directory.')
         for algorithm in self.IDS:
             package = self.root / 'commander/examples' / algorithm / '1.0.0'
             for args in (['register', str(package)], ['activate', algorithm, '1.0.0', 'python_http_service']):
@@ -241,6 +248,7 @@ class Acceptance:
         self.case(f'{route}/boundary/single_client_identity', one_client)
 
     def write_report(self):
+        successful_calls = [call['elapsed_ms'] for call in self.calls if call.get('ok') is True]
         summary = {'pass': sum(case['status'] == 'PASS' for case in self.results),
                    'fail': sum(case['status'] == 'FAIL' for case in self.results), 'calls': len(self.calls), 'request_attempts': self.attempts}
         report = {'timestamp_utc': datetime.now(timezone.utc).isoformat(), 'summary': summary,
@@ -253,6 +261,14 @@ class Acceptance:
                       'commander/services/a2a_algorithms_common/clustering.py',
                       'commander/services/a2a_algorithms_common/federated_fedavg.py',
                       'commander/services/a2a_algorithms_common/http_service.py')},
+                  'performance_observation': {
+                      'successful_call_count': len(successful_calls),
+                      'min_latency_ms': min(successful_calls) if successful_calls else None,
+                      'median_latency_ms': statistics.median(successful_calls) if successful_calls else None,
+                      'max_latency_ms': max(successful_calls) if successful_calls else None,
+                      'source': 'application_call_elapsed_ms',
+                      'is_sla': False,
+                  },
                   'cases': self.results, 'calls': self.calls}
         (self.output / 'report.json').write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         lines = ['# Generic public-data acceptance', '', f"PASS={summary['pass']} FAIL={summary['fail']} calls={summary['calls']}", '',
@@ -270,8 +286,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--algolib', type=Path, help='Path to the AlgoLib executable in a custom build directory.')
+    parser.add_argument('--inputs', type=Path, help='Directory containing generic_criteria.json and public_data.')
     args = parser.parse_args()
-    acceptance = Acceptance(args.root.resolve(), args.output.resolve())
+    acceptance = Acceptance(
+        args.root.resolve(), args.output.resolve(),
+        algolib=args.algolib.resolve() if args.algolib else None,
+        inputs=args.inputs.resolve() if args.inputs else None,
+    )
     datasets = {}
     for name in ('iris', 'wine'):
         def load(name=name):

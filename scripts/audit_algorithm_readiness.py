@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -18,6 +19,14 @@ import yaml
 
 MODE_KEYS = {'TIA_USE_MOCK', 'RTDETR_USE_MOCK', 'RTDETR_COMPUTE_PROFILE',
              'TIA_COMPUTE_PROFILE', 'A2A_CONTAINER_MODE'}
+
+BASELINE_FIELDS = {
+    'params': ('model_profile.parameter_count',),
+    'flops': ('model_profile.flops',),
+    'bandwidth_requirement': ('resource_requirements.min_bandwidth_mbps',),
+    'compute_resource': ('resource_requirements.min_cpu_cores', 'resource_requirements.min_gpu_count',
+                         'resource_requirements.min_memory_mb'),
+}
 
 
 def get_json(url):
@@ -49,20 +58,27 @@ def process_modes(root, algorithm):
 
 
 def resource_profile_gaps(card):
-    model = card.get('model_profile') or {}
-    resources = card.get('resource_requirements') or {}
-    required = {
-        'model_profile.parameter_count': (model, ('parameter_count', 'parameter_count_text')),
-        'model_profile.flops': (model, ('flops', 'flops_text')),
-        'resource_requirements.min_cpu_cores': (resources, ('min_cpu_cores',)),
-        'resource_requirements.min_gpu_count': (resources, ('min_gpu_count',)),
-        'resource_requirements.min_memory_mb': (resources, ('min_memory_mb',)),
-        'resource_requirements.min_bandwidth_mbps': (resources, ('min_bandwidth_mbps', 'bandwidth_mbps')),
-    }
-    return [
-        label for label, (section, fields) in required.items()
-        if not any(section.get(field) is not None and section[field] != '' for field in fields)
-    ]
+    model = card.get('model_profile')
+    resources = card.get('resource_requirements')
+    model = model if isinstance(model, dict) else {}
+    resources = resources if isinstance(resources, dict) else {}
+    gaps = []
+    for field in ('parameter_count', 'flops'):
+        value = model.get(field)
+        explanation = model.get(f'{field}_text')
+        has_explanation = isinstance(explanation, str) and bool(explanation.strip())
+        if value is None and has_explanation:
+            continue
+        if type(value) is not int or value < 0 or (value == 0 and not has_explanation):
+            gaps.append(f'model_profile.{field}')
+    for field, minimum in (('min_cpu_cores', 1), ('min_gpu_count', 0), ('min_memory_mb', 1)):
+        value = resources.get(field)
+        if type(value) is not int or value < minimum:
+            gaps.append(f'resource_requirements.{field}')
+    bandwidth = resources.get('min_bandwidth_mbps', resources.get('bandwidth_mbps'))
+    if type(bandwidth) not in (int, float) or not math.isfinite(bandwidth) or bandwidth <= 0:
+        gaps.append('resource_requirements.min_bandwidth_mbps')
+    return gaps
 
 
 def training_script_check(root, package_root, metadata):
@@ -70,13 +86,23 @@ def training_script_check(root, package_root, metadata):
         return None
     script = metadata.get('training_script')
     expected = metadata.get('training_script_sha256')
-    target = (package_root / script).resolve() if script else None
+    target = (package_root / script).resolve() if isinstance(script, str) and script else None
     present = target is not None and target.is_relative_to(package_root) and target.is_file()
-    actual = hashlib.sha256(target.read_bytes()).hexdigest() if present else None
+    expected = expected.lower() if isinstance(expected, str) else None
+    actual = None
+    lf_variant_matches = False
+    if present:
+        content = target.read_bytes()
+        actual = hashlib.sha256(content).hexdigest()
+        if expected and actual != expected and b'\r\n' in content:
+            lf_variant_matches = hashlib.sha256(content.replace(b'\r\n', b'\n')).hexdigest() == expected
     return {
         'path': str(target.relative_to(root)) if target is not None and target.is_relative_to(root) else script,
         'present': present,
-        'sha256_matches': present and isinstance(expected, str) and actual == expected.lower(),
+        'sha256_matches': present and expected is not None and actual == expected,
+        'actual_sha256': actual,
+        'expected_sha256': expected,
+        'lf_variant_matches': lf_variant_matches,
     }
 
 
@@ -118,7 +144,8 @@ def audit_catalog(root):
             declarations.append((relative_path, card))
             cards.append({
                 'path': relative_path, 'algorithm_id': card['algorithm_id'],
-                'version': str(card['version']), 'card_status': card.get('status'),
+                'version': str(card['version']), 'backend_type': card.get('backend_type'),
+                'card_status': card.get('status'),
                 'resource_profile_gaps': resource_profile_gaps(card),
             })
         for directory in ('models', 'examples'):
@@ -139,6 +166,130 @@ def audit_catalog(root):
     return {
         'catalog_cards': cards, 'training_scripts': training_scripts,
         'function_mapping_coverage': mapping_coverage,
+        'shared_contract_audit': shared_contract_audit(root),
+    }
+
+
+def normalized_sha256(path):
+    return hashlib.sha256(path.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
+
+
+def shared_contract_audit(root):
+    """Report source drift between the two generic service trees without changing either tree."""
+    relative_paths = (
+        'services/a2a_algorithms_common/clustering.py',
+        'services/a2a_algorithms_common/federated_fedavg.py',
+        'services/a2a_algorithms_common/http_service.py',
+        'services/a2a_algorithms_common/service_predictors.py',
+    )
+    rows = []
+    for relative in relative_paths:
+        paths = {package: root / package / relative for package in ('algorithmrepo', 'commander')}
+        hashes = {
+            package: normalized_sha256(path) if path.is_file() else None
+            for package, path in paths.items()
+        }
+        rows.append({
+            'path': relative,
+            'algorithmrepo_present': hashes['algorithmrepo'] is not None,
+            'commander_present': hashes['commander'] is not None,
+            'algorithmrepo_sha256_lf': hashes['algorithmrepo'],
+            'commander_sha256_lf': hashes['commander'],
+            'status': 'MATCH' if hashes['algorithmrepo'] == hashes['commander'] and hashes['algorithmrepo'] else 'DRIFT',
+        })
+    return {
+        'scope': 'read_only_shared_generic_service_sources',
+        'entries': rows,
+        'drift_count': sum(row['status'] == 'DRIFT' for row in rows),
+    }
+
+
+def audit_active_profiles(snapshot, local_cards):
+    if not isinstance(snapshot, dict) or not isinstance(snapshot.get('algorithms'), list):
+        raise ValueError('An active registry snapshot must contain an algorithms list')
+    identity_fields = ('algorithm_id', 'version', 'backend_type')
+    by_identity = {}
+    for card in local_cards:
+        identity = tuple(card[field] for field in identity_fields)
+        by_identity.setdefault(identity, []).append(card['path'])
+
+    rows, seen = [], set()
+    for entry in snapshot['algorithms']:
+        if not isinstance(entry, dict) or not all(
+            isinstance(entry.get(field), str) and entry[field].strip() for field in identity_fields
+        ):
+            raise ValueError('Active registry entries require algorithm_id, version and backend_type')
+        identity = tuple(entry[field] for field in identity_fields)
+        if identity in seen:
+            raise ValueError(f'Duplicate active registry tuple: {identity}')
+        seen.add(identity)
+        rows.append({
+            **dict(zip(identity_fields, identity)),
+            'source_cards': sorted(by_identity.get(identity, [])),
+            'resource_profile_gaps': resource_profile_gaps(entry),
+        })
+    rows.sort(key=lambda row: tuple(row[field] for field in identity_fields))
+    return {
+        'active_count': len(rows),
+        'entries_with_gaps': sum(bool(row['resource_profile_gaps']) for row in rows),
+        'entries_without_local_card': sum(not row['source_cards'] for row in rows),
+        'entries': rows,
+    }
+
+
+def audit_resource_baseline(baseline, local_cards, active_profiles=None):
+    """Compare historical IDs without guessing the original version or backend."""
+    if not isinstance(baseline, dict) or not isinstance(baseline.get('assets'), dict) or not baseline['assets']:
+        raise ValueError('A resource baseline must contain an assets mapping')
+    local_by_id, active_by_id = {}, {}
+    for card in local_cards:
+        local_by_id.setdefault(card['algorithm_id'], []).append(card)
+    if active_profiles is not None:
+        for entry in active_profiles['entries']:
+            active_by_id.setdefault(entry['algorithm_id'], []).append(entry)
+
+    def compare(records, fields):
+        candidates = []
+        for record in records:
+            gaps = set(record['resource_profile_gaps'])
+            candidates.append({
+                **record,
+                'baseline_field_gaps': {
+                    field: [key for key in BASELINE_FIELDS[field] if key in gaps]
+                    for field in fields
+                },
+            })
+        return candidates
+
+    assets = []
+    for algorithm_id, fields in baseline['assets'].items():
+        if (not isinstance(fields, list) or not fields
+                or any(not isinstance(field, str) or field not in BASELINE_FIELDS for field in fields)
+                or len(fields) != len(set(fields))):
+            raise ValueError(f'Invalid resource baseline fields for {algorithm_id}: {fields}')
+        assets.append({
+            'algorithm_id': algorithm_id,
+            'historical_missing_fields': fields,
+            'local_candidates': compare(local_by_id.get(algorithm_id, []), fields),
+            'active_candidates': (compare(active_by_id.get(algorithm_id, []), fields)
+                                  if active_profiles is not None else None),
+        })
+    return {
+        'source': baseline.get('source'),
+        'revision': baseline.get('revision'),
+        'historical_identity': 'algorithm_id_only',
+        'historical_asset_count': len(assets),
+        'historical_gap_count': sum(len(row['historical_missing_fields']) for row in assets),
+        'asset_ids_without_local_card': [row['algorithm_id'] for row in assets if not row['local_candidates']],
+        'asset_ids_without_active_entry': (
+            [row['algorithm_id'] for row in assets if not row['active_candidates']]
+            if active_profiles is not None else None
+        ),
+        'local_cards_with_all_baseline_fields': sum(
+            not any(card['baseline_field_gaps'].values())
+            for row in assets for card in row['local_candidates']
+        ),
+        'assets': assets,
     }
 
 
@@ -189,10 +340,24 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--catalog-only', action='store_true', help='Check local catalog fields and script hashes without contacting services.')
     mode.add_argument('--require-real', action='store_true', help='Fail unless every package has a checked real/deterministic path and a real native ONNX backend.')
+    parser.add_argument('--active-registry-snapshot', type=Path, help='Compare an exported active registry inventory against local cards in catalog-only mode.')
+    parser.add_argument('--resource-baseline', type=Path, help='Compare a historical asset list and field gaps in catalog-only mode.')
     args = parser.parse_args()
+    if args.active_registry_snapshot and not args.catalog_only:
+        parser.error('--active-registry-snapshot requires --catalog-only')
+    if args.resource_baseline and not args.catalog_only:
+        parser.error('--resource-baseline requires --catalog-only')
     root = args.root.resolve()
     if args.catalog_only:
         report = audit_catalog(root)
+        if args.active_registry_snapshot:
+            snapshot = json.loads(args.active_registry_snapshot.read_text(encoding='utf-8-sig'))
+            report['active_resource_profiles'] = audit_active_profiles(snapshot, report['catalog_cards'])
+        if args.resource_baseline:
+            baseline = json.loads(args.resource_baseline.read_text(encoding='utf-8-sig'))
+            report['resource_baseline'] = audit_resource_baseline(
+                baseline, report['catalog_cards'], report.get('active_resource_profiles'),
+            )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
         return

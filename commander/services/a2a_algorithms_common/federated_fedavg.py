@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Any
+from typing import Any, List, Union
 
 
 METADATA_RELATIVE_PATH = Path("models/federated_fedavg_reference.metadata.json")
@@ -21,8 +21,18 @@ def _sha256(path: Path) -> str:
 
 
 def _normalized_text_sha256(path: Path) -> str:
-    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _matches_reference(path: Path, reference: dict[str, Any]) -> bool:
+    digest_format = reference.get("sha256_format", "raw")
+    if digest_format == "lf":
+        actual = _normalized_text_sha256(path)
+    elif digest_format == "raw":
+        actual = _sha256(path)
+    else:
+        return False
+    return actual == reference["sha256"]
 
 
 @lru_cache(maxsize=1)
@@ -41,16 +51,14 @@ def implementation_loaded() -> bool:
         weights_path = _root() / metadata["final_global_weights"]["path"]
         return (
             metadata.get("implementation_sha256") == _normalized_text_sha256(source_path)
-            and dataset_path.is_file()
-            and metadata["dataset"]["sha256"] == _sha256(dataset_path)
-            and weights_path.is_file()
-            and metadata["final_global_weights"]["sha256"] == _sha256(weights_path)
+            and _matches_reference(dataset_path, metadata["dataset"])
+            and _matches_reference(weights_path, metadata["final_global_weights"])
         )
     except (KeyError, OSError, ValueError, json.JSONDecodeError):
         return False
 
 
-Tensor = float | list["Tensor"]
+Tensor = Union[float, List["Tensor"]]
 
 
 def _tensor(value: Any, path: str) -> Tensor:

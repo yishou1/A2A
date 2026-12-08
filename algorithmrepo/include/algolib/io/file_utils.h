@@ -7,6 +7,24 @@
 
 namespace algolib {
 
+// An exclusively reserved directory used by one local file transfer.
+class TemporaryDirectory {
+public:
+    static Result<TemporaryDirectory> Create(const std::filesystem::path& parent);
+    TemporaryDirectory(TemporaryDirectory&& other) noexcept;
+    TemporaryDirectory& operator=(TemporaryDirectory&&) = delete;
+    TemporaryDirectory(const TemporaryDirectory&) = delete;
+    TemporaryDirectory& operator=(const TemporaryDirectory&) = delete;
+    ~TemporaryDirectory();
+
+    const std::filesystem::path& path() const { return path_; }
+    void Keep() noexcept { path_.clear(); }
+
+private:
+    explicit TemporaryDirectory(std::filesystem::path path);
+    std::filesystem::path path_;
+};
+
 // 中文注释: 统一处理本地路径 file:// URI 和基础文件读写
 class FileUtils {
 public:

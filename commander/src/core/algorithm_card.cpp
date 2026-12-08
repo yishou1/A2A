@@ -1,5 +1,6 @@
 #include "algolib/core/algorithm_card.h"
 
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -209,6 +210,7 @@ json ToJson(const AlgorithmCard& card) {
         WriteOptional(resource_json, "recommended_vram_mb",
                       card.resource_requirements->recommended_vram_mb);
         WriteOptional(resource_json, "disk_mb", card.resource_requirements->disk_mb);
+        WriteOptional(resource_json, "min_bandwidth_mbps", card.resource_requirements->min_bandwidth_mbps);
         card_json["resource_requirements"] = std::move(resource_json);
     }
 
@@ -459,6 +461,14 @@ Result<AlgorithmCard> AlgorithmCardFromJson(const json& json_value) {
             resource_requirements.recommended_vram_mb =
                 ReadOptional<int>(resource_json, "recommended_vram_mb");
             resource_requirements.disk_mb = ReadOptional<int>(resource_json, "disk_mb");
+            if (const auto field = resource_json.find("min_bandwidth_mbps"); field != resource_json.end()) {
+                const double bandwidth = field->is_number() ? field->get<double>() : 0.0;
+                if (!std::isfinite(bandwidth) || bandwidth <= 0.0) {
+                    return Status::Error(ErrorCode::kInvalidArgument,
+                                         "resource_requirements.min_bandwidth_mbps must be a finite positive number.");
+                }
+                resource_requirements.min_bandwidth_mbps = bandwidth;
+            }
             card.resource_requirements = std::move(resource_requirements);
         }
 

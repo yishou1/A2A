@@ -1,14 +1,20 @@
 #include "algolib/runtime/model_loader.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <optional>
+#include <set>
 #include <string>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 #include "algolib/core/algorithm_entry.h"
 #include "algolib/core/algorithm_status.h"
 #include "algolib/core/backend_type.h"
 #include "algolib/core/error_code.h"
+#include "algolib/io/file_utils.h"
 #include "algolib/io/http_client.h"
 
 namespace algolib {
@@ -69,34 +75,155 @@ std::vector<std::string> InferFilesToPull(const AlgorithmCard& card) {
     return files;
 }
 
-// 中文注释：PullFilesViaHttp — 通过主库的 /files 端点下载模型文件包到目标节点本地。
-// base_url 示例："http://192.168.1.10:8088"
-// 返回目标节点上的本地目录，后续 OnnxRunner::Load 从该目录读取文件。
+struct PackageFile {
+    std::filesystem::path relative;
+    bool has_backup = false;
+};
+
+class PackageDownload {
+public:
+    PackageDownload(std::filesystem::path target_dir, TemporaryDirectory staging)
+        : target_dir_(std::move(target_dir)), staging_(std::move(staging)) {}
+
+    ~PackageDownload() {
+        if (published_ != 0) {
+            try {
+                Rollback();
+            } catch (...) {
+                staging_.Keep();
+            }
+        }
+    }
+
+    const std::filesystem::path& staging_path() const { return staging_.path(); }
+
+    Status Publish(std::vector<PackageFile> files) {
+        files_ = std::move(files);
+        for (; published_ < files_.size(); ++published_) {
+            const auto& relative = files_[published_].relative;
+            std::error_code error;
+            std::filesystem::rename(staging_path() / "incoming" / relative, target_dir_ / relative, error);
+            if (error) {
+                std::string message = "Cannot publish package file " + relative.generic_string() + ": " + error.message();
+                auto rollback = Rollback();
+                if (!rollback.ok()) {
+                    message += ". " + rollback.message();
+                }
+                return Status::Error(ErrorCode::kIoError, std::move(message));
+            }
+        }
+        return Status::Ok();
+    }
+
+    Status Rollback() {
+        bool failed = false;
+        while (published_ != 0) {
+            const auto& file = files_[--published_];
+            std::error_code error;
+            if (file.has_backup) {
+                std::filesystem::rename(staging_path() / "backups" / file.relative,
+                                        target_dir_ / file.relative, error);
+            } else {
+                std::filesystem::remove(target_dir_ / file.relative, error);
+            }
+            failed = failed || bool(error);
+        }
+        if (failed) {
+            const auto recovery_path = staging_path().generic_string();
+            staging_.Keep();
+            return Status::Error(ErrorCode::kIoError, "Rollback incomplete. Backups: " + recovery_path);
+        }
+        return Status::Ok();
+    }
+
+    void Commit() noexcept { published_ = 0; }
+
+private:
+    std::filesystem::path target_dir_;
+    TemporaryDirectory staging_;
+    std::vector<PackageFile> files_;
+    std::size_t published_ = 0;
+};
+
+// Publish files at their final paths, but retain the backups until model initialization succeeds.
 Status PullFilesViaHttp(const std::string& base_url,
                         const std::string& algorithm_id,
                         const std::string& version,
                         const std::string& backend_str,
                         const std::vector<std::string>& files,
-                        const std::filesystem::path& target_dir) {
+                        const std::filesystem::path& target_dir,
+                        std::optional<PackageDownload>& download) {
+    namespace fs = std::filesystem;
+    auto parent_status = FileUtils::EnsureParentDirectory(target_dir / "package");
+    if (!parent_status.ok()) {
+        return parent_status;
+    }
+    auto staging = TemporaryDirectory::Create(target_dir);
+    if (!staging.ok()) {
+        return staging.status();
+    }
+    download.emplace(target_dir, std::move(staging.value()));
+    const auto incoming = download->staging_path() / "incoming";
+    const auto backups = download->staging_path() / "backups";
+    std::set<fs::path> seen;
+    std::vector<PackageFile> downloaded;
     HttpClient http_client;
     for (const auto& rel_path : files) {
         if (rel_path.empty()) {
             continue;
         }
+        const fs::path requested(rel_path);
+        const auto relative = requested.lexically_normal();
+        if (requested.has_root_path() || relative == "." || relative.filename().empty() ||
+            std::any_of(requested.begin(), requested.end(), [](const fs::path& part) { return part == ".."; })) {
+            return Status::Error(ErrorCode::kInvalidArgument, "Invalid relative package filename.");
+        }
+        if (!seen.insert(relative).second) {
+            continue;
+        }
         // 构造下载 URL：{base_url}/algorithms/{id}/{version}/{backend}/files/{rel_path}
         const std::string url = base_url + "/algorithms/" + algorithm_id + "/" + version +
                                 "/" + backend_str + "/files/" + rel_path;
-        const std::filesystem::path dest = target_dir / rel_path;
 
-        auto status = http_client.DownloadFile(url, dest, /*timeout_ms=*/120000);
+        auto status = http_client.DownloadFile(url, incoming / relative, /*timeout_ms=*/120000);
         if (!status.ok()) {
             return Status::Error(
                 ErrorCode::kIoError,
                 "Failed to download " + rel_path + " from " + url + ": " +
                     status.message());
         }
+        downloaded.push_back({relative});
     }
-    return Status::Ok();
+
+    // Save existing files only after all transfers finish, before publishing any replacements.
+    for (auto& file : downloaded) {
+        const auto& relative = file.relative;
+        const auto dest = target_dir / relative;
+        auto status = FileUtils::EnsureParentDirectory(dest);
+        if (!status.ok()) {
+            return status;
+        }
+        std::error_code error;
+        const auto type = fs::symlink_status(dest, error).type();
+        if (type == fs::file_type::not_found && (!error || error == std::errc::no_such_file_or_directory)) {
+            continue;
+        }
+        if (error || (type != fs::file_type::regular && type != fs::file_type::symlink)) {
+            return Status::Error(ErrorCode::kIoError, "Invalid package destination: " + dest.generic_string());
+        }
+        const auto saved_file = backups / relative;
+        status = FileUtils::EnsureParentDirectory(saved_file);
+        if (!status.ok()) {
+            return status;
+        }
+        fs::copy(dest, saved_file, fs::copy_options::copy_symlinks, error);
+        if (error) {
+            return Status::Error(ErrorCode::kIoError, "Cannot back up package file: " + error.message());
+        }
+        file.has_backup = true;
+    }
+
+    return download->Publish(std::move(downloaded));
 }
 
 }  // namespace
@@ -163,6 +290,8 @@ ModelLoadResult ModelLoader::Load(const ModelLoadRequest& request) {
 
         // 中文注释：step A — 若为 http_pull 模式，先从主库下载文件包。
         AlgorithmEntry effective_entry = entry;  // 可能修改 package_root
+        std::optional<PackageDownload> download;
+        std::string local_model_path;
         if (request.transfer_mode == "http_pull") {
             if (request.source_base_url.empty()) {
                 if (!request.deploy_id.empty()) {
@@ -194,7 +323,8 @@ ModelLoadResult ModelLoader::Load(const ModelLoadRequest& request) {
                 request.version,
                 backend_str,
                 files,
-                target_dir);
+                target_dir,
+                download);
 
             if (!pull_status.ok()) {
                 if (!request.deploy_id.empty()) {
@@ -209,24 +339,23 @@ ModelLoadResult ModelLoader::Load(const ModelLoadRequest& request) {
             // 中文注释：更新 effective_entry.package_root 为本地下载目录，
             // 这样 OnnxRunner::Load 就会从该目录读取文件。
             effective_entry.package_root = target_dir;
-
-            // 中文注释：将文件下载位置持久化到注册表（local_model_path 字段），
-            // 并将状态更新为 loading（等待 ONNX session 初始化完成）。
-            // 注意：这里通过 UpdateDeploymentStatus 的新增 local_model_path 参数
-            // 一次性完成状态机转换 + 路径回写 + 持久化，确保节点重启后仍可查询到本地路径。
-            if (!request.deploy_id.empty()) {
-                const std::string local_model_path =
-                    (target_dir / entry.card.machine_spec.runtime.model_uri)
-                        .generic_string();
-                registry_.UpdateDeploymentStatus(
-                    key, request.deploy_id,
-                    DeploymentStatus::kLoading,
-                    "Files pulled to " + target_dir.generic_string() +
-                        "; starting session load.",
-                    GetCurrentTimestamp(),
-                    local_model_path);  // ← 持久化到注册表
-            }
+            local_model_path = (target_dir / entry.card.machine_spec.runtime.model_uri).generic_string();
         }
+
+        const auto load_failed = [&](std::string message) {
+            if (download) {
+                auto rollback = download->Rollback();
+                if (!rollback.ok()) {
+                    message += ". " + rollback.message();
+                }
+            }
+            if (!request.deploy_id.empty()) {
+                registry_.UpdateDeploymentStatus(
+                    key, request.deploy_id, DeploymentStatus::kError,
+                    "Load failed: " + message, GetCurrentTimestamp());
+            }
+            return BuildFailResult(request, message);
+        };
 
         // step B — 创建 runner 并加载（展入缓存），传入 deploy_id 以使用复合 cache key。
         // 中文注释：若请求指定了 pool_size，则临时构造一个覆盖了 pool_size 的 factory，
@@ -242,14 +371,17 @@ ModelLoadResult ModelLoader::Load(const ModelLoadRequest& request) {
         }
         auto runner_result = runner_cache_.GetOrLoad(effective_entry, *effective_factory, request.deploy_id);
         if (!runner_result.ok()) {
-            if (!request.deploy_id.empty()) {
-                registry_.UpdateDeploymentStatus(
-                    key, request.deploy_id,
-                    DeploymentStatus::kError,
-                    "Load failed: " + runner_result.status().message(),
-                    GetCurrentTimestamp());
+            return load_failed(runner_result.status().message());
+        }
+
+        const HealthStatus hs = runner_result.value()->HealthCheck();
+        if (download) {
+            if (!hs.ok) {
+                runner_cache_.InvalidateDeployment(key, request.deploy_id);
+                runner_result.value()->Unload();
+                return load_failed("Downloaded model health check failed: " + hs.message);
             }
-            return BuildFailResult(request, runner_result.status().message());
+            download->Commit();
         }
 
         // 加载成功
@@ -259,7 +391,6 @@ ModelLoadResult ModelLoader::Load(const ModelLoadRequest& request) {
                                  ? "Files pulled and model loaded successfully."
                                  : "Model loaded successfully.";
 
-        const HealthStatus hs = runner_result.value()->HealthCheck();
         result.health_ok      = hs.ok;
         result.health_status  = hs.status;
         result.health_message = hs.message;
@@ -270,7 +401,8 @@ ModelLoadResult ModelLoader::Load(const ModelLoadRequest& request) {
                 key, request.deploy_id,
                 DeploymentStatus::kReady,
                 "Model loaded and ready.",
-                GetCurrentTimestamp());
+                GetCurrentTimestamp(),
+                local_model_path);
         }
     }
 

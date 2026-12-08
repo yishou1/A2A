@@ -1,3 +1,5 @@
+param([string]$OutputRoot)
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -10,22 +12,36 @@ try {
         '-f', (Join-Path $projectRoot 'compose.yaml'))
     $coreId = (& docker @prefix ps -q a2a-core | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $coreId) { throw 'Start the project before running generic acceptance.' }
-    & docker exec $coreId mkdir -p /app/acceptance/public_data
+    $containerRoot = (& docker exec $coreId pwd | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $containerRoot.StartsWith('/')) {
+        throw 'Cannot determine the working directory in the core container.'
+    }
+    $containerRoot = $containerRoot.TrimEnd('/')
+    $runId = [guid]::NewGuid().ToString('N')
+    $runRoot = "$containerRoot/.runtime/algorithm-audit/generic-public-$runId"
+    $containerInputs = "$runRoot/inputs"
+    $containerScript = "$runRoot/accept_generic_public_data.py"
+    $containerOutput = "$runRoot/report"
+    & docker exec $coreId mkdir -p "$containerInputs/public_data"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare the acceptance data directory.' }
     $copies = @(
-        @((Join-Path $PSScriptRoot 'accept_generic_public_data.py'), '/app/scripts/accept_generic_public_data.py'),
-        @((Join-Path $projectRoot 'acceptance/generic_criteria.json'), '/app/acceptance/generic_criteria.json'),
-        @((Join-Path $projectRoot 'acceptance/public_data/.'), '/app/acceptance/public_data')
+        @((Join-Path $PSScriptRoot 'accept_generic_public_data.py'), $containerScript),
+        @((Join-Path $projectRoot 'acceptance/generic_criteria.json'), "$containerInputs/generic_criteria.json"),
+        @((Join-Path $projectRoot 'acceptance/public_data/.'), "$containerInputs/public_data")
     )
     foreach ($copy in $copies) {
         & docker cp $copy[0] "${coreId}:$($copy[1])"
         if ($LASTEXITCODE -ne 0) { throw "Cannot stage acceptance input: $($copy[0])" }
     }
-    $runId = [guid]::NewGuid().ToString('N')
-    $containerOutput = '/app/.runtime/algorithm-audit/generic-public-' + $runId
-    & docker @prefix exec -T a2a-core python /app/scripts/accept_generic_public_data.py --root /app --output $containerOutput
+    $runArguments = @('exec', $coreId, 'python', $containerScript,
+        '--root', "$containerRoot/", '--inputs', $containerInputs, '--output', $containerOutput)
+    & docker @runArguments
     $result = $LASTEXITCODE
-    $reportRoot = Join-Path $projectRoot '.runtime/generic-acceptance'
+    $reportRoot = if ($OutputRoot) {
+        $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
+    } else {
+        Join-Path $projectRoot '.runtime/generic-acceptance'
+    }
     New-Item -ItemType Directory -Path $reportRoot -Force | Out-Null
     $reportDir = Join-Path $reportRoot $runId
     & docker cp "${coreId}:$containerOutput" $reportDir

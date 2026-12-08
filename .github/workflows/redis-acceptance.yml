@@ -1,0 +1,52 @@
+name: Redis acceptance
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['integration/**']
+    paths:
+      - '.github/workflows/redis-acceptance.yml'
+      - 'commander/commander_agent/distributed_lock.py'
+      - 'commander/commander_agent/agent_leases.py'
+      - 'commander/tests/test_distributed_agent_lock.py'
+  pull_request:
+    paths:
+      - '.github/workflows/redis-acceptance.yml'
+      - 'commander/commander_agent/distributed_lock.py'
+      - 'commander/commander_agent/agent_leases.py'
+      - 'commander/tests/test_distributed_agent_lock.py'
+
+permissions:
+  contents: read
+
+jobs:
+  distributed-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      redis:
+        image: redis:7.4.12-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install "pytest>=8,<10" "redis>=5,<7"
+      - name: Run required Redis acceptance tests
+        env:
+          A2A_REQUIRE_TEST_REDIS: '1'
+          A2A_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
+          PYTHONPATH: commander
+        run: python -m pytest -q commander/tests/test_distributed_agent_lock.py --junitxml=redis-acceptance.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: redis-acceptance
+          path: redis-acceptance.xml
