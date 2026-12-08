@@ -44,6 +44,7 @@ BASE_CARD_FIELDS = (
     "machine_spec",
 )
 RECOMMENDED_CARD_FIELDS = ("resource_requirements", "model_profile", "safety")
+RESOURCE_BANDWIDTH_FIELDS = ("min_bandwidth_mbps", "recommended_bandwidth_mbps")
 
 
 @dataclass
@@ -213,6 +214,25 @@ def validate_static(package: Path, card: dict[str, Any], strict: bool) -> Packag
         )
     else:
         report.add("recommended_fields", "PASS", "resource, model, and safety fields present")
+
+    resources = card.get("resource_requirements")
+    bandwidth_errors: list[str] = []
+    if not isinstance(resources, dict):
+        bandwidth_errors.append("resource_requirements must be an object")
+    else:
+        for field_name in RESOURCE_BANDWIDTH_FIELDS:
+            value = resources.get(field_name)
+            if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+                bandwidth_errors.append(f"{field_name} must be a positive number")
+        minimum = resources.get("min_bandwidth_mbps")
+        recommended = resources.get("recommended_bandwidth_mbps")
+        if not bandwidth_errors and recommended < minimum:
+            bandwidth_errors.append("recommended_bandwidth_mbps must be >= min_bandwidth_mbps")
+    report.add(
+        "resource_bandwidth",
+        "FAIL" if bandwidth_errors else "PASS",
+        "; ".join(bandwidth_errors) if bandwidth_errors else "minimum and recommended bandwidth declared in Mbps",
+    )
 
     if card.get("status") == "draft":
         report.add("lifecycle", "FAIL" if strict else "WARN", "algorithm card status is draft")

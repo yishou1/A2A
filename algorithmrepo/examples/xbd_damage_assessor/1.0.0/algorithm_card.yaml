@@ -54,6 +54,20 @@ performance:
   primary_metric: damage_accuracy
   primary_score: 0.7938
 
+resource_requirements:
+  min_cpu_cores: 2
+  recommended_cpu_cores: 4
+  min_memory_mb: 4096
+  recommended_memory_mb: 8192
+  min_gpu_count: 0
+  gpu_type: none
+  min_vram_mb: 0
+  recommended_vram_mb: 0
+  min_bandwidth_mbps: 10
+  recommended_bandwidth_mbps: 25
+  bandwidth_basis: "visual/embedding payload baseline; validate against deployed sensor frame size"
+  disk_mb: 4096
+
 model_profile:
   parameter_count: 11984030
   parameter_count_text: "11,984,030 combined image-mode reference parameters: 807,518 persisted scaler/PCA/logistic-regression inference-state values plus 11,176,512 external torchvision ResNet18 parameters after its classification head is removed. Features-only mode uses the 807,518 local values"

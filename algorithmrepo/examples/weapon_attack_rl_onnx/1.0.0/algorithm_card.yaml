@@ -76,6 +76,9 @@ performance:
     Runtime for the policy core; CPU inference only.
 
 resource_requirements:
+  min_bandwidth_mbps: 10
+  recommended_bandwidth_mbps: 25
+  bandwidth_basis: "visual/embedding payload baseline; validate against deployed sensor frame size"
   min_cpu_cores: 1
   recommended_cpu_cores: 1
   min_memory_mb: 128

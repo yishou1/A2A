@@ -28,3 +28,16 @@ constraints:
   max_request_bytes: 1048576
   batch_supported: false
   streaming_supported: false
+resource_requirements:
+  min_cpu_cores: 2
+  recommended_cpu_cores: 4
+  min_memory_mb: 2048
+  recommended_memory_mb: 4096
+  min_gpu_count: 0
+  gpu_type: none
+  min_vram_mb: 0
+  recommended_vram_mb: 0
+  min_bandwidth_mbps: 2
+  recommended_bandwidth_mbps: 10
+  bandwidth_basis: "structured feature or coordination payload baseline"
+  disk_mb: 2048

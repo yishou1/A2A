@@ -46,6 +46,20 @@ machine_spec:
     execution_provider: CPUExecutionProvider
     timeout_ms: 3000
 
+resource_requirements:
+  min_cpu_cores: 2
+  recommended_cpu_cores: 4
+  min_memory_mb: 2048
+  recommended_memory_mb: 4096
+  min_gpu_count: 0
+  gpu_type: none
+  min_vram_mb: 0
+  recommended_vram_mb: 0
+  min_bandwidth_mbps: 2
+  recommended_bandwidth_mbps: 10
+  bandwidth_basis: "structured feature or coordination payload baseline"
+  disk_mb: 2048
+
 model_profile:
   router_parameter_count: 3078
   expert_count: 4

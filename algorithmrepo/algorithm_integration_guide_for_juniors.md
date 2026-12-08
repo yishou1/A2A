@@ -312,6 +312,9 @@ resource_requirements:
   gpu_type: optional
   min_vram_mb: 0
   recommended_vram_mb: 0
+  min_bandwidth_mbps: 5
+  recommended_bandwidth_mbps: 20
+  bandwidth_basis: "structured telemetry or sensor-reference payload baseline"
   disk_mb: 2048
 
 model_profile:
@@ -529,7 +532,12 @@ curl -X POST http://127.0.0.1:8088/run `
 9. 注册、激活、运行截图或日志
 10. resource_requirements 资源需求字段
 11. model_profile 参数量、FLOPs、模型大小和精度字段
+12. resource_requirements 中的 min_bandwidth_mbps 与 recommended_bandwidth_mbps（单位 Mbps）
 ```
+
+其中 `min_bandwidth_mbps` 表示算法能够稳定运行的最低链路预算，
+`recommended_bandwidth_mbps` 表示留出排队、重试和峰值输入后的建议值；
+两者是算法卡的部署基线，最终验收仍需结合实际载荷和链路测试校准。
 
 验收标准：
 

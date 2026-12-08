@@ -56,6 +56,9 @@ performance:
   primary_score: 1.0
 
 resource_requirements:
+  min_bandwidth_mbps: 1
+  recommended_bandwidth_mbps: 5
+  bandwidth_basis: "structured control payload baseline"
   min_cpu_cores: 1
   recommended_cpu_cores: 2
   min_memory_mb: 128

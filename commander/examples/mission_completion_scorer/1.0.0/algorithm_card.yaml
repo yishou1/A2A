@@ -52,6 +52,20 @@ performance:
   primary_metric: classification_accuracy
   primary_score: 0.5743
 
+resource_requirements:
+  min_cpu_cores: 1
+  recommended_cpu_cores: 2
+  min_memory_mb: 512
+  recommended_memory_mb: 1024
+  min_gpu_count: 0
+  gpu_type: none
+  min_vram_mb: 0
+  recommended_vram_mb: 0
+  min_bandwidth_mbps: 1
+  recommended_bandwidth_mbps: 5
+  bandwidth_basis: "structured control payload baseline"
+  disk_mb: 512
+
 safety:
   risk_level: medium
   requires_human_review: true

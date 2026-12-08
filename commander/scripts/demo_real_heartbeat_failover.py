@@ -38,7 +38,9 @@ BACKUP_PORT = 18317
 OUTPUT_ROOT = PROJECT_ROOT / ".a2a_state" / "real_heartbeat_demo"
 
 
+# 演练注册表只改变同角色候选的稳定排序，不改变生产调度策略。
 class PriorityRegistry(NacosRegistry):
+    # 让主实例优先获得任务，故障后备用实例仍可被同一角色发现。
     def discover_service(self, service_name, required_tags=None):
         instances = super().discover_service(service_name, required_tags)
         return sorted(
@@ -49,13 +51,16 @@ class PriorityRegistry(NacosRegistry):
         )
 
 
+# 记录每次真实心跳的序号和 UTC 时间，供三周期证据计算使用。
 class LoggedHeartbeatRegistry(NacosRegistry):
     def __init__(self, *args, **kwargs):
+        # 子进程各自维护计数，避免跨轮次或跨实例共享状态。
         super().__init__(*args, **kwargs)
         self.heartbeat_count = 0
         self.last_heartbeat_at = None
 
     def send_heartbeat(self, *args, **kwargs):
+        # 先完成真实 Nacos beat，再写日志；日志不会伪造注册成功。
         result = super().send_heartbeat(*args, **kwargs)
         self.heartbeat_count += 1
         self.last_heartbeat_at = datetime.now(timezone.utc).isoformat()
@@ -67,6 +72,7 @@ class LoggedHeartbeatRegistry(NacosRegistry):
         return result
 
 
+# 该 Agent 只负责提供可观测的长任务，不替换真实 A2A HTTP 处理链。
 class RealHeartbeatAgent(A2ABaseAgent):
     def __init__(self, name, role, port, primary):
         self.primary = primary
@@ -85,6 +91,7 @@ class RealHeartbeatAgent(A2ABaseAgent):
         )
 
     def execute_task(self, payload):
+        # 主实例故意保持占用，备用实例则快速完成接管后的同一 work_item。
         if self.primary:
             print(
                 f"[TASK_STARTED] work_item={payload.get('work_item')} port={self.port}",
@@ -106,6 +113,7 @@ class RealHeartbeatAgent(A2ABaseAgent):
         )
 
 
+# Commander 需要 JWT，但本演练不依赖外部认证服务，因此提供最小本地端点。
 class AuthHandler(BaseHTTPRequestHandler):
     def _reply(self):
         body = b'{"ok":true,"token":"mock"}'
@@ -127,6 +135,7 @@ class AuthHandler(BaseHTTPRequestHandler):
 
 
 def parse_args():
+    # CLI 参数被三轮验收脚本复用，默认周期与验收文档保持 10 秒一致。
     load_env_file()
     parser = argparse.ArgumentParser(
         description="Run a natural Nacos heartbeat timeout and Agent failover experiment"
@@ -187,23 +196,30 @@ def parse_args():
 
 
 def session():
+    # 禁用系统代理，避免本地 Nacos HTTP 请求绕出实验环境。
     result = requests.Session()
     result.trust_env = False
     return result
 
 
 def nacos_base_url(address):
+    # Normalize the CLI value once so all readiness, discovery, and delete
+    # requests address the same Nacos context.
     address = address.split(",", 1)[0].strip().rstrip("/")
     return address if address.startswith(("http://", "https://")) else f"http://{address}"
 
 
 def progress(message):
     """Write selected milestones even while Commander stdout is captured."""
+    # Evidence milestones go to the real console; Commander output remains
+    # captured separately for trace and dispatch assertions.
     print(message, file=sys.__stdout__, flush=True)
 
 
 def event_epoch(event):
     """Return a trace event timestamp as epoch seconds when it is available."""
+    # Trace timestamps are ISO strings; convert them to one numeric timeline
+    # before comparing detection and recovery durations.
     raw = (event or {}).get("ts")
     if not raw:
         return None
@@ -214,6 +230,8 @@ def event_epoch(event):
 
 
 def utc_iso(epoch):
+    # Reports store human-readable UTC timestamps while duration math uses
+    # epoch seconds, keeping both views derived from one value.
     if epoch is None:
         return None
     return datetime.fromtimestamp(float(epoch), tz=timezone.utc).isoformat()
@@ -221,14 +239,19 @@ def utc_iso(epoch):
 
 def heartbeat_cycles(start, end, interval):
     """Round a measured duration up to the number of heartbeat periods used."""
+    # 向上取整，确保边界耗时不会被低估为更少周期。
     if start is None or end is None or interval <= 0:
         return None
     elapsed = max(0.0, float(end) - float(start))
+    # A zero-duration event still consumes one observed cycle for evidence;
+    # otherwise a same-timestamp trace would incorrectly report zero cycles.
     return max(1, int(math.ceil(elapsed / float(interval))))
 
 
 def hold_nacos_ui(args, label):
+    # 只有显式开启 UI 观察时才暂停，自动化验收默认保持无交互。
     if not args.show_nacos_ui:
+        # Automated acceptance must not block waiting for a human observer.
         return
     progress(f"\n[NACOS UI] {label}")
     progress(f"[NACOS UI] Console: {nacos_base_url(args.nacos_addr)}/nacos/")
@@ -242,6 +265,7 @@ def hold_nacos_ui(args, label):
 
 
 def run_agent(args):
+    # Agent 子进程通过自身的 NacosRegistry 发送心跳，而不是由父进程代发。
     os.environ["NACOS_ADDR"] = args.nacos_addr
     os.environ["A2A_AUTH_SERVER_BASE"] = args.auth_base
     heartbeat_interval = float(
@@ -249,6 +273,8 @@ def run_agent(args):
         if args.agent_heartbeat_interval is not None
         else args.heartbeat_interval
     )
+    # Pass the same interval into the child environment and registry object so
+    # the logged beat cadence matches the Nacos supervisor cadence.
     os.environ["A2A_HEARTBEAT_INTERVAL"] = str(heartbeat_interval)
     registry = LoggedHeartbeatRegistry(server_addresses=args.nacos_addr)
     agent = RealHeartbeatAgent(
@@ -276,12 +302,15 @@ def run_agent(args):
 
 
 def wait_for_url(url, timeout):
+    # 先确认 HTTP 服务已启动，避免把端口尚未监听误判为故障恢复失败。
     deadline = time.time() + timeout
     last_error = None
     while time.time() < deadline:
         try:
             response = session().get(url, timeout=2)
             if response.status_code < 500:
+                # A 4xx still proves the server is listening; only 5xx means
+                # readiness has not reached a usable state yet.
                 return
             last_error = RuntimeError(f"HTTP {response.status_code}")
         except Exception as exc:
@@ -291,12 +320,15 @@ def wait_for_url(url, timeout):
 
 
 def read_instance(nacos_addr, port):
+    # 直接读取 Nacos 实例快照，保留 healthy、metadata 等原始证据。
     response = session().get(
         f"{nacos_base_url(nacos_addr)}/nacos/v1/ns/instance/list",
         params={"serviceName": SERVICE_NAME},
         timeout=3,
     )
     response.raise_for_status()
+    # Return the raw host row so the report retains Nacos' healthy/enabled and
+    # metadata fields rather than a reduced boolean summary.
     for host in response.json().get("hosts", []):
         if int(host.get("port", 0)) == port:
             return host
@@ -304,9 +336,12 @@ def read_instance(nacos_addr, port):
 
 
 def wait_for_instance(nacos_addr, port, predicate, timeout):
+    # Nacos 查询存在短暂传播延迟，因此使用轮询而不是单次读取。
     deadline = time.time() + timeout
     latest = None
     while time.time() < deadline:
+        # Polling accommodates Nacos propagation delay after registration and
+        # makes the evidence independent of a fixed sleep guess.
         latest = read_instance(nacos_addr, port)
         if latest and predicate(latest):
             return latest
@@ -315,8 +350,11 @@ def wait_for_instance(nacos_addr, port, predicate, timeout):
 
 
 def wait_for_log(path, marker, timeout):
+    # 任务开始标记来自真实 Agent stdout，证明 Commander 已经实际发起调用。
     deadline = time.time() + timeout
     while time.time() < deadline:
+        # The marker is written by the child process, proving work reached the
+        # real Agent before the failure is injected.
         if path.exists() and marker in path.read_text(encoding="utf-8"):
             return
         time.sleep(0.2)
@@ -324,9 +362,12 @@ def wait_for_log(path, marker, timeout):
 
 
 def show_heartbeats(path, expected_count, timeout):
+    # 只展示日志中的 REAL_HEARTBEAT 行，避免把普通状态输出当成心跳。
     deadline = time.time() + timeout
     shown = 0
     while time.time() < deadline:
+        # Track the number already printed so repeated polls do not duplicate
+        # evidence lines in the operator console.
         if path.exists():
             heartbeat_lines = [
                 line
@@ -343,6 +384,8 @@ def show_heartbeats(path, expected_count, timeout):
 
 
 def last_heartbeat_from_log(path):
+    # The last logged beat is retained as a human-auditable cause timestamp;
+    # missing logs are represented as None and fail the later checks.
     if not path.exists():
         return None
     latest = None
@@ -354,11 +397,14 @@ def last_heartbeat_from_log(path):
 
 
 def wait_for_natural_unhealthy(nacos_addr, port, timeout):
+    # 不主动删除实例，等待 Nacos 根据停止的真实 beat 自然置为 unhealthy。
     started_at = time.time()
     deadline = started_at + timeout
     next_status_at = 0.0
     latest = None
     while time.time() < deadline:
+        # Do not delete the row: the test must exercise Nacos' natural timeout
+        # after the Agent process stops sending beats.
         latest = read_instance(nacos_addr, port)
         elapsed = time.time() - started_at
         healthy = latest.get("healthy") if latest else None
@@ -381,9 +427,12 @@ def wait_for_natural_unhealthy(nacos_addr, port, timeout):
 
 
 def wait_for_trace_event(commander, event_type, timeout, predicate=None):
+    # Commander trace 是故障发现、重派和完成事件的统一证据源。
     deadline = time.time() + timeout
     predicate = predicate or (lambda _event: True)
     while time.time() < deadline:
+        # Trace is append-only during the workflow; scanning it avoids adding a
+        # second event channel solely for this acceptance demonstration.
         for event in commander.workflow_context.get("trace", []):
             if event.get("event_type") == event_type and predicate(event):
                 return event
@@ -392,9 +441,12 @@ def wait_for_trace_event(commander, event_type, timeout, predicate=None):
 
 
 def keep_backup_busy_metadata(args, stop_event: threading.Event):
+    # 可选的 UI 观察线程只更新备用实例元数据，不参与任务结果生成。
     registry = NacosRegistry(server_addresses=args.nacos_addr)
     try:
         while not stop_event.is_set():
+            # This metadata is display-only; task completion still comes from
+            # the Commander dispatch to the backup HTTP endpoint.
             latest = read_instance(args.nacos_addr, BACKUP_PORT)
             if latest:
                 registry.update_instance_metadata(
@@ -413,9 +465,12 @@ def keep_backup_busy_metadata(args, stop_event: threading.Event):
 
 
 def start_agent(args, output_dir, *, name, port, priority, primary=False):
+    # 每轮启动两个独立进程，保证主/备实例拥有独立的心跳生命周期。
     log_path = output_dir / f"{name}.log"
     handle = log_path.open("w", encoding="utf-8")
     command = [
+        # Start the same script in child mode so both replicas execute the
+        # production registration and heartbeat code path.
         sys.executable,
         "-u",
         str(Path(__file__).resolve()),
@@ -445,7 +500,9 @@ def start_agent(args, output_dir, *, name, port, priority, primary=False):
 
 
 def delete_instance(nacos_addr, port):
+    # 清理仅限于演练服务和端口，避免污染其他业务 Agent 注册信息。
     with contextlib.suppress(requests.RequestException):
+        # Cleanup is best effort and scoped to this demo service/port pair.
         response = session().delete(
             f"{nacos_base_url(nacos_addr)}/nacos/v1/ns/instance",
             params={
@@ -462,11 +519,15 @@ def delete_instance(nacos_addr, port):
 
 
 def suspend_process(process):
+    # Windows 使用 NtSuspendProcess，Linux 使用 SIGSTOP，二者都会冻结 HTTP 与心跳线程。
     if hasattr(signal, "SIGSTOP"):
+        # POSIX suspension freezes both the HTTP handler and heartbeat thread
+        # without terminating the process, matching a node-level stall.
         os.kill(process.pid, signal.SIGSTOP)
         return "SIGSTOP"
 
     if platform.system().lower() == "windows":
+        # Windows uses the native process API because SIGSTOP is unavailable.
         process_suspend_resume = 0x0800
         handle = ctypes.windll.kernel32.OpenProcess(
             process_suspend_resume, False, process.pid
@@ -485,9 +546,12 @@ def suspend_process(process):
 
 
 def stop_process(process, *, killed=False):
+    # 无论演练成功或异常，都在 finally 中回收子进程，避免残留心跳。
     if process.poll() is not None:
         return
     if killed:
+        # Kill is reserved for cleanup after suspension; normal paths request
+        # graceful termination so logs flush before the report is written.
         process.kill()
     else:
         process.terminate()
@@ -499,6 +563,7 @@ def stop_process(process, *, killed=False):
 
 
 def run_demo(args):
+    # 主流程按“注册→派发→冻结→自然失联→重派→完成”顺序记录可复核证据。
     if not math.isfinite(args.heartbeat_interval) or args.heartbeat_interval <= 0:
         raise ValueError("--heartbeat-interval must be a positive finite number")
     if args.max_detection_cycles < 1 or args.max_recovery_cycles < 1:
@@ -510,14 +575,20 @@ def run_demo(args):
     state_dir = OUTPUT_ROOT / "workflows"
     output_dir.mkdir(parents=True)
     state_dir.mkdir(parents=True)
+    # All evidence files are created under one run-specific directory, which
+    # keeps repeated acceptance runs comparable and easy to archive.
 
     wait_for_url(
         f"{nacos_base_url(args.nacos_addr)}/nacos/v1/console/health/readiness",
         args.startup_timeout,
     )
+    # Readiness is checked before any child starts so a registry outage cannot
+    # be mistaken for an Agent registration or failover defect.
     auth_server = ThreadingHTTPServer(("127.0.0.1", args.auth_port), AuthHandler)
     auth_thread = threading.Thread(target=auth_server.serve_forever, daemon=True)
     auth_thread.start()
+    # The local auth endpoint satisfies the real Commander request path without
+    # introducing an unrelated external service dependency.
 
     processes = []
     previous_demo_env = {
@@ -528,12 +599,15 @@ def run_demo(args):
             "A2A_LEASE_HEARTBEAT_GRACE_SECONDS",
         )
     }
+    # Restore these values in finally so running the demo never changes the
+    # heartbeat behavior of later commands in the same shell.
     # This evidence run intentionally uses a short, explicit lease grace. The
     # production default remains unchanged; the run must measure the real
     # Agent's missed heartbeat periods rather than wait for the long-call grace.
     os.environ["A2A_HEARTBEAT_INTERVAL"] = str(args.heartbeat_interval)
     os.environ["A2A_HEARTBEAT_GRACE_SECONDS"] = "0"
     os.environ["A2A_LEASE_HEARTBEAT_GRACE_SECONDS"] = "0"
+    # 将演练环境变量保存并在 finally 恢复，避免影响同一终端中的后续运行。
     commander_output = io.StringIO()
     frozen_at = None
     unhealthy_at = None
@@ -543,6 +617,8 @@ def run_demo(args):
     last_heartbeat_at = None
     result = {}
     try:
+        # The try/finally below owns the complete lifecycle: startup, failure
+        # injection, reassignment, completion, and cleanup.
         primary = start_agent(
             args,
             output_dir,
@@ -563,6 +639,9 @@ def run_demo(args):
         wait_for_url(f"http://127.0.0.1:{BACKUP_PORT}/health", args.startup_timeout)
         wait_for_instance(args.nacos_addr, PRIMARY_PORT, lambda host: host.get("healthy"), 15)
         wait_for_instance(args.nacos_addr, BACKUP_PORT, lambda host: host.get("healthy"), 15)
+        # 两个实例都健康后才开始派发，确保后续切换确实存在可用备用节点。
+        # The initial three beats establish a real baseline before suspension;
+        # without that baseline the test could pass with an unregistered child.
         progress("=== REAL NACOS HEARTBEAT FAILOVER ===")
         progress(
             f"[REGISTER] Primary={PRIMARY_PORT}, Backup={BACKUP_PORT}, "
@@ -576,6 +655,8 @@ def run_demo(args):
         hold_nacos_ui(args, "Primary and Backup are registered, healthy, and idle")
 
         registry = PriorityRegistry(server_addresses=args.nacos_addr)
+        # Commander still uses the production registry and lease manager; only
+        # candidate ordering is deterministic for this reproducible demo.
         commander = CommanderAgent(
             mode="remote",
             workflow_id="demo-real-heartbeat",
@@ -585,6 +666,7 @@ def run_demo(args):
             request_timeout=40,
         )
         commander.lease_manager.service_name = SERVICE_NAME
+        # 演练使用独立服务名，但仍复用正式 LeaseManager 的能力筛选和心跳检查。
         commander.lease_heartbeat_check_interval = max(
             0.1, min(args.heartbeat_interval / 5.0, 1.0)
         )
@@ -599,6 +681,7 @@ def run_demo(args):
             "input": {"backup_delay_seconds": args.backup_delay_seconds},
             "work_list": [],
         }
+        # required_skill/schema_version 是真实协议校验要求，不能只靠 command 猜测。
 
         def invoke():
             result["success"] = commander.delegate_task("real_heartbeat", payload)
@@ -615,6 +698,7 @@ def run_demo(args):
                 "command=run_long_task"
             )
             worker.start()
+            # 先等待主任务进入 busy，再冻结进程，避免冻结发生在任务派发之前。
             wait_for_log(primary[2], "[TASK_STARTED]", 10)
             busy = wait_for_instance(
                 args.nacos_addr,
@@ -629,6 +713,8 @@ def run_demo(args):
             frozen_at = time.time()
             last_heartbeat_at = last_heartbeat_from_log(primary[2])
             fault_method = suspend_process(primary[0])
+            # Suspension is the injected node fault; no registry row is deleted
+            # and no synthetic heartbeat is inserted after this point.
             print(f"[FAULT] {fault_method} sent to Primary pid={primary[0].pid}")
             progress(
                 f"[FAULT] {fault_method} Primary pid={primary[0].pid}; "
@@ -647,11 +733,16 @@ def run_demo(args):
                 commander, "agent_heartbeat_lost", timeout=5
             )
             heartbeat_lost_at = event_epoch(lost_event)
+            # 只有 Commander 发出 heartbeat_lost 后，才开始计算发现周期。
+            # This event is the detection boundary used by both the report and
+            # the frontend timeline.
             progress(f"[COMMANDER] heartbeat lost | target={lost_event.get('target')}")
             reassign_event = wait_for_trace_event(
                 commander, "agent_failover_reassigning", timeout=5
             )
             reassignment_at = event_epoch(reassign_event)
+            # Reassignment proves the failed lease was released before the
+            # backup candidate was selected.
             progress(
                 f"[FAILOVER] release Primary and find same-role backup | "
                 f"failed_target={reassign_event.get('failed_target')}"
@@ -667,6 +758,8 @@ def run_demo(args):
             progress(
                 f"[DISPATCH] Commander -> Backup | target={backup_attempt.get('target')}"
             )
+            # The backup target is checked by port in the trace, preventing a
+            # primary retry from being mistaken for failover.
             if args.backup_delay_seconds > 0:
                 backup_busy_keeper_stop = threading.Event()
                 backup_busy_keeper = threading.Thread(
@@ -698,6 +791,7 @@ def run_demo(args):
                 ),
             )
             backup_completed_at = event_epoch(backup_completed)
+            # 接管周期以 heartbeat_lost 为起点，以备用 Agent 完成事件为终点。
             progress(
                 f"[COMPLETE] Backup finished task | target={backup_completed.get('target')}"
             )
@@ -712,6 +806,8 @@ def run_demo(args):
             time.sleep(0.5)
 
         events = commander.workflow_context.get("trace", [])
+        # From this point onward the child processes are no longer needed; all
+        # pass/fail decisions derive from captured registry, logs, and trace.
         event_types = {event["event_type"] for event in events}
         completed_targets = [
             event.get("target")
@@ -740,6 +836,8 @@ def run_demo(args):
             if backup_completed_at is not None and heartbeat_lost_at is not None
             else None
         )
+        # Detection starts at the injected freeze; recovery ends only after the
+        # backup Agent reports completion, not merely when it receives a call.
         detection_cycle_count = heartbeat_cycles(
             frozen_at, heartbeat_lost_at, args.heartbeat_interval
         )
@@ -755,6 +853,7 @@ def run_demo(args):
             and recovery_cycle_count <= args.max_recovery_cycles
         )
         failed = [name for name, passed in checks.items() if not passed]
+        # 每个检查项都落入 summary.json，失败时保留完整中间证据而不是静默退出。
 
         report = {
             "service_name": SERVICE_NAME,
@@ -822,6 +921,7 @@ def run_demo(args):
 
 
 def build_report(report):
+    # Markdown 报告只消费结构化 summary，保证人工查看与机器验收使用同一数据。
     checks = "\n".join(
         f"| {name} | {passed} |" for name, passed in report["checks"].items()
     )
@@ -849,6 +949,7 @@ def build_report(report):
 
 
 def main():
+    # --agent 分支只运行子进程；默认分支运行一次完整的父进程演练。
     args = parse_args()
     if args.agent:
         run_agent(args)

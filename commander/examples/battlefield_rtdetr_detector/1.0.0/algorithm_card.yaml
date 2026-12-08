@@ -55,6 +55,9 @@ performance:
   primary_score: 0.75
 
 resource_requirements:
+  min_bandwidth_mbps: 10
+  recommended_bandwidth_mbps: 25
+  bandwidth_basis: "visual/embedding payload baseline; validate against deployed sensor frame size"
   min_cpu_cores: 2
   recommended_cpu_cores: 4
   min_memory_mb: 4096

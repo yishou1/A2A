@@ -105,6 +105,9 @@ resource_requirements:
   gpu_type: none
   min_vram_mb: 0
   recommended_vram_mb: 0
+  min_bandwidth_mbps: 1
+  recommended_bandwidth_mbps: 5
+  bandwidth_basis: "structured control payload baseline"
   disk_mb: 64
 
 model_profile:

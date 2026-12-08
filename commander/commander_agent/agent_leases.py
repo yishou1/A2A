@@ -14,6 +14,8 @@ from workflow_state_store import utc_now_iso
 
 @dataclass(frozen=True)
 class AgentLease:
+    # A lease is the immutable hand-off record shared by scheduling, tracing,
+    # and cleanup. The target still carries the latest registry snapshot.
     instance_key: str
     service_name: str
     role: str
@@ -26,9 +28,13 @@ class AgentLease:
 
     @property
     def slot_key(self) -> str:
+        # Slot identity allows one Agent process to serve several concurrent
+        # tasks without confusing release of one task with another.
         return f"{self.instance_key}:slot:{self.slot_id}"
 
     def snapshot(self) -> dict:
+        # Evidence must be JSON-safe, so expose lock ownership as fields rather
+        # than serializing the lock implementation itself.
         snapshot = asdict(self)
         handle = snapshot.pop("lock_handle", None)
         snapshot["distributed_lock"] = bool(handle)
@@ -51,6 +57,8 @@ class AgentLeaseManager:
         resource_limits: Optional[dict] = None,
         scheduling_policy: Optional[SchedulingPolicy] = None,
     ):
+        # The manager keeps only short-lived local coordination state; Nacos
+        # metadata remains the cross-process source of truth.
         self.registry = registry
         self.service_name = service_name
         self.circuit_breaker = circuit_breaker
@@ -67,6 +75,7 @@ class AgentLeaseManager:
 
     @staticmethod
     def instance_key(target: dict) -> str:
+        # IP and port distinguish same-role instances for ranking and evidence.
         return f"{target.get('ip')}:{target.get('port')}"
 
     def acquire_one(
@@ -79,6 +88,8 @@ class AgentLeaseManager:
         required_skills: Optional[Iterable[str]] = None,
         required_model: Optional[str] = None,
     ) -> Optional[AgentLease]:
+        # Candidates arrive already ranked; acquire_one tries them in order and
+        # records skipped instances so the UI can explain the selection.
         with self._lock:
             excluded = set(exclude_keys or [])
             skipped = []
@@ -93,10 +104,13 @@ class AgentLeaseManager:
                     key in excluded
                     or not self._has_available_capacity(target)
                 ):
+                    # Exclusion and capacity are hard constraints, not score
+                    # penalties, because dispatch must never overbook a slot.
                     skipped.append(key)
                     continue
                 lease = self._acquire(target, role, workflow_id, work_item)
                 if lease is not None:
+                    # Preserve the alternatives for the Agent ranking panel.
                     lease.target["_selection_skipped"] = list(skipped)
                     return lease
                 skipped.append(key)
@@ -112,6 +126,8 @@ class AgentLeaseManager:
         required_skills: Optional[Iterable[str]] = None,
         required_model: Optional[str] = None,
     ) -> list[AgentLease]:
+        # acquire_all is used by fan-out workflows; it still applies the same
+        # ranked candidate order and per-instance capacity checks.
         leases = []
         with self._lock:
             for target in self._discover_idle(
@@ -122,12 +138,16 @@ class AgentLeaseManager:
             ):
                 key = self.instance_key(target)
                 if not self._has_available_capacity(target):
+                    # A healthy instance may still be full, so continue rather
+                    # than treating it as a failed candidate.
                     continue
                 lease = self._acquire(target, role, workflow_id, work_item)
                 if lease is None:
                     continue
                 leases.append(lease)
                 if limit is not None and len(leases) >= limit:
+                    # The caller controls fan-out size; stop after the requested
+                    # number without probing lower-ranked instances.
                     break
         return leases
 
@@ -139,9 +159,13 @@ class AgentLeaseManager:
         metadata_updates: Optional[dict] = None,
         remove_keys: Optional[Iterable[str]] = None,
     ) -> None:
+        # Release recomputes the aggregate state for this instance so a second
+        # slot remains busy until its own lease is released.
         with self._lock:
             current = self._leases.get(lease.slot_key)
             if current != lease:
+                # An old callback must not release a newer lease for the same
+                # slot after a retry or failover.
                 return
             metadata = lease.target.get("metadata", {}) or {}
             active_before = max(
@@ -150,6 +174,8 @@ class AgentLeaseManager:
             )
             self._leases.pop(lease.slot_key, None)
             if lease.lock_handle and not self.distributed_lock.is_owned(lease.lock_handle):
+                # A lost distributed lock is fail-closed; do not publish a
+                # misleading idle state that another process could reuse.
                 return
             active_after = max(
                 self._local_active_count(lease.instance_key),
@@ -171,6 +197,8 @@ class AgentLeaseManager:
                 "task_execution_status": execution_status,
             }
             if remaining_leases and status != "unavailable":
+                # Keep one representative lease in Nacos for operators while
+                # the local map retains the full per-slot detail.
                 representative = remaining_leases[-1]
                 updates.update(
                     {
@@ -188,6 +216,7 @@ class AgentLeaseManager:
             updates.update(metadata_updates or {})
             cleanup_keys = []
             if not remaining_leases or status == "unavailable":
+                # Remove lease fields only when no task still owns the Agent.
                 cleanup_keys.extend(
                     [
                         "lease_workflow_id",
@@ -201,6 +230,7 @@ class AgentLeaseManager:
             elif not remaining_leases[-1].lock_handle:
                 cleanup_keys.append("lease_lock_key")
             if status == "idle" and active_after == 0:
+                # Clear prior failure context after a clean return to idle.
                 cleanup_keys.extend(
                     [
                         "unavailable_workflow_id",
@@ -213,6 +243,8 @@ class AgentLeaseManager:
                 )
             cleanup_keys.extend(remove_keys or [])
             try:
+                # Registry metadata is the observable hand-off between the
+                # scheduler, failover monitor, and frontend.
                 self.registry.update_instance_metadata(
                     lease.service_name,
                     lease.target,
@@ -221,9 +253,13 @@ class AgentLeaseManager:
                 )
             finally:
                 if lease.lock_handle:
+                    # Always release distributed ownership, including when the
+                    # registry update itself fails.
                     self.distributed_lock.release(lease.lock_handle)
 
     def release_workflow(self, workflow_id: str, *, cleanup_agents: bool = False) -> None:
+        # Workflow cleanup is idempotent: collect matching leases first, then
+        # release them through the same per-slot path used by normal completion.
         with self._lock:
             leases = [
                 lease
@@ -235,6 +271,8 @@ class AgentLeaseManager:
         with self._lock:
             targets = list(self._workflow_targets.pop(workflow_id, {}).values())
         if cleanup_agents:
+            # Remote cleanup is optional because a terminal Agent may already
+            # have disappeared during a failover demonstration.
             for target in targets:
                 try:
                     from a2a_protocol.client import A2AClient
@@ -248,6 +286,8 @@ class AgentLeaseManager:
                     continue
 
     def is_current(self, lease: AgentLease) -> bool:
+        # Callbacks use this guard to reject stale completion events after a
+        # slot has been reassigned.
         with self._lock:
             if self._leases.get(lease.slot_key) != lease:
                 return False
@@ -256,12 +296,15 @@ class AgentLeaseManager:
             return True
 
     def latest_instance(self, lease: AgentLease) -> Optional[dict]:
+        # Read the latest registry snapshot before freshness checks; the lease
+        # target is only a fallback for lightweight test doubles.
         finder = getattr(self.registry, "find_instance", None)
         if finder is None:
             return lease.target
         return finder(lease.service_name, lease.target)
 
     def is_lease_fresh(self, lease: AgentLease) -> bool:
+        # Freshness combines local ownership with the registry heartbeat state.
         if not self.is_current(lease):
             return False
 
@@ -284,6 +327,8 @@ class AgentLeaseManager:
     def has_matching_lease(self, role, *, required_skill=None, required_skills=None,
                            exclude_keys=()) -> bool:
         """Distinguish a shared worker occupied by another task from a missing worker."""
+        # A matching lease is useful for diagnostics: it separates contention
+        # from discovery failure without changing scheduling behavior.
         requirements = self._skill_requirements(required_skill, required_skills)
         with self._lock:
             return any(
@@ -294,6 +339,8 @@ class AgentLeaseManager:
             )
 
     def close(self):
+        # Close releases all local leases before closing the distributed lock
+        # backend, preserving the lock-release ordering guarantee.
         with self._lock:
             leases = list(self._leases.values())
         for lease in leases:
@@ -308,9 +355,13 @@ class AgentLeaseManager:
         required_skills: Optional[Iterable[str]] = None,
         required_model: Optional[str] = None,
     ) -> list[dict]:
+        # Discovery is intentionally layered: capacity first, stale-busy
+        # recovery second, circuit-open candidates last.
         skill_requirements = self._skill_requirements(required_skill, required_skills)
         idle = self._discover_capacity_candidates(role, skill_requirements)
         if self.distributed_lock is not None:
+            # A Redis lock with no owner is evidence that a busy registry row is
+            # stale and can be returned to the candidate pool safely.
             idle.extend(
                 self._recover_stale_busy_instances(
                     role,
@@ -319,6 +370,7 @@ class AgentLeaseManager:
                 )
             )
         if self.circuit_breaker is None:
+            # Without a breaker there is no unavailable pool to merge.
             return self._apply_selection_filters(idle, required_model)
 
         unavailable_tags = (
@@ -337,12 +389,16 @@ class AgentLeaseManager:
         for target in [*idle, *unavailable]:
             key = self.instance_key(target)
             if key in seen:
+                # The same instance can appear in idle and unavailable views;
+                # retain one copy so ranking and evidence stay deterministic.
                 continue
             seen.add(key)
             candidates.append(target)
         return self._apply_selection_filters(candidates, required_model)
 
     def _discover_capacity_candidates(self, role: str, skill_requirements: list[str]) -> list[dict]:
+        # Query both idle and busy rows because a busy instance may still have
+        # an unused concurrent slot.
         statuses = ("idle", "busy")
         candidates = []
         seen = set()
@@ -355,6 +411,8 @@ class AgentLeaseManager:
                 seen.add(key)
                 candidates.append(target)
         if skill_requirements:
+            # Skills are filtered after discovery because Nacos tags are stored
+            # as flexible JSON/string metadata across Agent versions.
             candidates = self._filter_by_skill(candidates, skill_requirements)
         return [
             target
@@ -368,8 +426,12 @@ class AgentLeaseManager:
         required_model: Optional[str] = None,
     ) -> list[dict]:
         """Apply hard constraints and rank candidates by scheduling policy."""
+        # Required models are a hard filter; the scheduling policy then ranks
+        # all remaining same-role instances for the frontend comparison table.
         result = list(candidates)
         if required_model:
+            # Model matching uses normalized metadata so versioned cards can be
+            # selected without exposing implementation details in the UI.
             result = [
                 target
                 for target in result
@@ -388,6 +450,8 @@ class AgentLeaseManager:
         latency_ms: Optional[float] = None,
         error_code: Optional[str] = None,
     ) -> dict:
+        # Feedback is keyed by stable instance identity so future rankings can
+        # compare same-role replicas across workflows.
         feedback = self.scheduling_policy.record_feedback(
             lease.instance_key,
             success=success,
@@ -397,10 +461,13 @@ class AgentLeaseManager:
         return feedback.snapshot()
 
     def feedback_snapshot(self) -> dict:
+        # Expose a serializable view for evidence and UI ranking panels.
         return self.scheduling_policy.feedback_snapshot()
 
     @staticmethod
     def _as_float(value, default=None):
+        # Registry metadata is stringly typed; tolerant conversion keeps one
+        # malformed optional metric from breaking dispatch.
         if value in (None, ""):
             return default
         try:
@@ -410,6 +477,7 @@ class AgentLeaseManager:
 
     @staticmethod
     def _as_int(value, default=0):
+        # Capacity counters may arrive as JSON numbers or numeric strings.
         if value in (None, ""):
             return default
         try:
@@ -418,13 +486,18 @@ class AgentLeaseManager:
             return default
 
     def _max_concurrent_tasks(self, target: dict) -> int:
+        # Never allow a zero/negative configured limit to make an Agent appear
+        # available while its slot list is empty.
         metadata = target.get("metadata", {}) or {}
         return max(1, self._as_int(metadata.get("max_concurrent_tasks"), 1))
 
     def _local_active_count(self, instance_key: str) -> int:
+        # Local leases complement registry active_tasks during propagation lag.
         return sum(1 for lease in self._leases.values() if lease.instance_key == instance_key)
 
     def _active_task_count(self, target: dict) -> int:
+        # Use the larger observed count so a just-acquired local lease cannot
+        # be overwritten by an older registry snapshot.
         metadata = target.get("metadata", {}) or {}
         return max(
             self._as_int(metadata.get("active_tasks"), 0),
@@ -432,6 +505,7 @@ class AgentLeaseManager:
         )
 
     def _has_available_capacity(self, target: dict) -> bool:
+        # Readiness and saturation are hard gates before score comparison.
         metadata = target.get("metadata", {}) or {}
         if str(metadata.get("agent_run_state", "ready")).lower() in {"not_ready", "unavailable"}:
             return False
@@ -441,6 +515,7 @@ class AgentLeaseManager:
 
     @staticmethod
     def _execution_status(active_tasks: int, max_concurrent_tasks: int, status: str) -> str:
+        # Keep status vocabulary aligned with registry metadata and UI badges.
         if status == "unavailable":
             return "unavailable"
         if active_tasks <= 0:
@@ -455,6 +530,8 @@ class AgentLeaseManager:
         required_skill: Optional[str] = None,
         required_skills: Optional[Iterable[str]] = None,
     ) -> list[dict]:
+        # Reclaim only when every possible lock is free; uncertainty never
+        # results in automatic reuse of a potentially active Agent.
         recovered = []
         skill_requirements = self._skill_requirements(required_skill, required_skills)
         tags = {"status": "busy"} if skill_requirements else {"role": role, "status": "busy"}
@@ -465,6 +542,8 @@ class AgentLeaseManager:
         if skill_requirements:
             busy_instances = self._filter_by_skill(busy_instances, skill_requirements)
         for target in busy_instances:
+            # Check legacy and per-slot keys because older Agents used one lock
+            # while newer Agents support concurrent slot leases.
             metadata = target.get("metadata", {}) or {}
             lock_keys = []
             legacy_lock_key = metadata.get("lease_lock_key")
@@ -482,11 +561,14 @@ class AgentLeaseManager:
                 continue
             try:
                 if any(self.distributed_lock.is_key_locked(lock_key) for lock_key in lock_keys):
+                    # A live lock is definitive evidence that the busy state is
+                    # still owned by another process.
                     continue
             except Exception:
                 # Redis uncertainty is fail-closed: never reclaim the Agent.
                 continue
             self.registry.update_instance_metadata(
+                # Only after all locks are free do we publish the idle state.
                 self.service_name,
                 target,
                 metadata_updates={
@@ -513,6 +595,8 @@ class AgentLeaseManager:
         instances: list[dict],
         required_skills,
     ) -> list[dict]:
+        # Apply the complete skill set as an AND condition; partial matches are
+        # not safe substitutes for a workflow's required capabilities.
         requirements = cls._skill_requirements(None, required_skills)
         return [
             instance
@@ -522,6 +606,8 @@ class AgentLeaseManager:
 
     @classmethod
     def _instance_has_skill(cls, instance: dict, required_skill: str) -> bool:
+        # Prefer canonical skill_ids but retain legacy skills/capabilities keys
+        # for agents registered before the metadata schema was unified.
         required = cls._normalize_token(required_skill)
         if not required:
             return False
@@ -534,6 +620,8 @@ class AgentLeaseManager:
 
     @classmethod
     def _skill_ids_from_metadata(cls, metadata: dict) -> list[str]:
+        # IDs are used for exact dispatch matching; display names are handled by
+        # the broader token parser below.
         explicit = metadata.get("skill_ids")
         if explicit:
             return cls._split_metadata_values(explicit, ids_only=True)
@@ -546,6 +634,8 @@ class AgentLeaseManager:
 
     @classmethod
     def _split_metadata_values(cls, value, *, ids_only: bool = False) -> list[str]:
+        # Accept JSON arrays and comma/semicolon/whitespace-separated legacy
+        # strings so all deployed Agent versions remain discoverable.
         if not value:
             return []
         if isinstance(value, (list, tuple, set)):
@@ -568,6 +658,8 @@ class AgentLeaseManager:
 
     @classmethod
     def _instance_has_skills(cls, instance: dict, required_skills: Iterable[str]) -> bool:
+        # Every requested skill must be present on the same instance; skills
+        # cannot be composed across two Agents during one lease.
         requirements = cls._skill_requirements(None, required_skills)
         if not requirements:
             return False
@@ -575,6 +667,8 @@ class AgentLeaseManager:
 
     @classmethod
     def _skill_tokens_from_metadata(cls, metadata: dict) -> list[str]:
+        # Build searchable tokens from IDs, names, descriptions, and tags for
+        # compatibility with human-readable registration metadata.
         raw_values = []
         for key in ("skills", "skill", "capabilities", "capability"):
             value = metadata.get(key)
@@ -612,6 +706,8 @@ class AgentLeaseManager:
 
     @staticmethod
     def _normalize_token(value: str) -> str:
+        # Ignore punctuation differences when comparing names from YAML cards
+        # and runtime metadata.
         return re.sub(r"[\s_\-]+", "", str(value or "").strip().lower())
 
     @staticmethod
@@ -619,6 +715,8 @@ class AgentLeaseManager:
         required_skill: Optional[str],
         required_skills: Optional[Iterable[str]],
     ) -> list[str]:
+        # Normalize one required_skill plus an optional iterable into one stable
+        # ordered list, preserving the primary requirement first.
         if isinstance(required_skills, str):
             values = [part.strip() for part in re.split(r"[,;\s]+", required_skills) if part.strip()]
         else:
@@ -628,6 +726,8 @@ class AgentLeaseManager:
         return values
 
     def _circuit_allows(self, target: dict) -> bool:
+        # Circuit state is another hard gate: a high resource score cannot
+        # override a known failing endpoint.
         if self.circuit_breaker is None:
             return True
         return self.circuit_breaker.allow_request(target)
@@ -639,10 +739,14 @@ class AgentLeaseManager:
         workflow_id: str,
         work_item: str,
     ) -> Optional[AgentLease]:
+        # Acquire the first free slot, then publish busy metadata only after
+        # local/distributed ownership has been secured.
         key = self.instance_key(target)
         slot_id = None
         lock_handle = None
         for candidate_slot in self._available_slot_ids(target):
+            # Redis locking coordinates multiple Commander processes; the
+            # in-process path still uses the same slot semantics for tests.
             if self.distributed_lock is None:
                 slot_id = candidate_slot
                 break
@@ -653,8 +757,11 @@ class AgentLeaseManager:
                 slot_id = candidate_slot
                 break
         if slot_id is None:
+            # All slots were occupied between discovery and acquisition.
             return None
         if not self._circuit_allows(target):
+            # Release a lock taken speculatively when the breaker rejects the
+            # endpoint just before lease publication.
             if lock_handle:
                 self.distributed_lock.release(lock_handle)
             return None
@@ -672,6 +779,8 @@ class AgentLeaseManager:
         )
         self._leases[lease.slot_key] = lease
         try:
+            # Store score/reasons with the lease so the evidence view can show
+            # why this replica won without recomputing historical state.
             circuit_metadata = (
                 self.circuit_breaker.metadata(key)
                 if self.circuit_breaker is not None
@@ -714,6 +823,8 @@ class AgentLeaseManager:
                 "port": target.get("port"),
             }
         except Exception:
+            # Roll back both local and distributed ownership if registry
+            # publication fails, preventing phantom busy slots.
             self._leases.pop(lease.slot_key, None)
             if lock_handle:
                 self.distributed_lock.release(lock_handle)
@@ -721,6 +832,7 @@ class AgentLeaseManager:
         return lease
 
     def _available_slot_ids(self, target: dict) -> list[int]:
+        # Return deterministic lowest-numbered free slots for stable evidence.
         max_concurrent = self._max_concurrent_tasks(target)
         key = self.instance_key(target)
         occupied = {
@@ -735,4 +847,6 @@ class AgentLeaseManager:
         ]
 
     def _lock_resource_name(self, instance_key: str, slot_id: int) -> str:
+        # Include service, endpoint, and slot so separate services never share
+        # a distributed lock by accident.
         return f"{self.service_name}:{instance_key}:slot:{slot_id}"

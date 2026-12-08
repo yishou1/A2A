@@ -489,6 +489,9 @@ resource_requirements:
   gpu_type: optional
   min_vram_mb: 0
   recommended_vram_mb: 8192
+  min_bandwidth_mbps: 5
+  recommended_bandwidth_mbps: 20
+  bandwidth_basis: "structured telemetry or sensor-reference payload baseline"
   disk_mb: 4096
 
 model_profile:

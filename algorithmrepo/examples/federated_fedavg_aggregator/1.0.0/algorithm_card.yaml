@@ -57,6 +57,9 @@ performance:
   primary_score: 0.811111
 
 resource_requirements:
+  min_bandwidth_mbps: 2
+  recommended_bandwidth_mbps: 10
+  bandwidth_basis: "structured feature or coordination payload baseline"
   min_cpu_cores: 1
   recommended_cpu_cores: 2
   min_memory_mb: 256

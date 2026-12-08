@@ -69,6 +69,9 @@ performance:
     includes HTTP transport and remote service queueing overhead.
 
 resource_requirements:
+  min_bandwidth_mbps: 2
+  recommended_bandwidth_mbps: 10
+  bandwidth_basis: "structured feature or coordination payload baseline"
   min_cpu_cores: 2
   recommended_cpu_cores: 4
   min_memory_mb: 4096
