@@ -62,3 +62,7 @@ model_profile:
 safety:
   risk_level: medium
   requires_human_review: true
+
+operational_functions:
+  - {function_id: KC-16, function_code: nominate_engagement_option, function_name: Nominate Engagement Option, role: primary, coverage_level: full}
+  - {function_id: KC-20, function_code: select_attack_option, function_name: Select Attack Option, role: supporting, coverage_level: full}

@@ -58,3 +58,7 @@ model_profile:
 safety:
   risk_level: medium
   requires_human_review: true
+
+operational_functions:
+  - {function_id: KC-28, function_code: evaluate, function_name: Evaluate, role: primary, coverage_level: full}
+  - {function_id: KC-27, function_code: conduct_dynamic_assessment, function_name: Conduct Dynamic Assessment, role: supporting, coverage_level: partial}

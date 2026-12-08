@@ -71,3 +71,8 @@ model_profile:
 safety:
   risk_level: medium
   requires_human_review: true
+
+operational_functions:
+  - {function_id: KC-11, function_code: generate_update_track, function_name: Generate / Update Track, role: primary, coverage_level: partial}
+  - {function_id: KC-08, function_code: locate, function_name: Locate, role: supporting, coverage_level: partial}
+  - {function_id: KC-19, function_code: maintain_track, function_name: Maintain Track, role: supporting, coverage_level: partial}

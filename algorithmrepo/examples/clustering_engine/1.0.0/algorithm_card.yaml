@@ -81,3 +81,6 @@ provenance:
 safety:
   risk_level: low
   requires_human_review: false
+
+operational_functions:
+  - {function_id: KC-12, function_code: sort, function_name: Sort, role: primary, coverage_level: full}

@@ -859,14 +859,48 @@ def run_failover_rounds() -> tuple[list[dict[str, Any]], bool, int | None, int |
         return [{"round": 1, "ok": False, "detail": "demo_real_heartbeat_failover.py not found"}], False, None, None
     for idx in range(1, 4):
         log_path = LOG_DIR / f"COMMANDER-01_failover_round_{idx}.log"
-        cmd = [sys.executable, str(script), "--startup-timeout", "30", "--unhealthy-timeout", "25", "--details"]
+        cmd = [
+            sys.executable,
+            str(script),
+            "--startup-timeout", "30",
+            "--unhealthy-timeout", "40",
+            "--heartbeat-interval", "10",
+            "--max-detection-cycles", "3",
+            "--max-recovery-cycles", "3",
+            "--details",
+        ]
         start = time.perf_counter()
         proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=120)
         elapsed = round(time.perf_counter() - start, 3)
         output = proc.stdout + "\n" + proc.stderr
         log_path.write_text("COMMAND: " + " ".join(cmd) + "\n\n" + output, encoding="utf-8", errors="replace")
+        summary_path = ROOT / "commander" / ".a2a_state" / "real_heartbeat_demo" / "outputs" / "summary.json"
+        summary: dict[str, Any] = {}
+        if summary_path.is_file():
+            try:
+                summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                summary = {}
+        write_json(OUT / f"COMMANDER-01_failover_round_{idx}_summary.json", summary)
         no_idle = "No idle real_heartbeat agent discovered" in output
-        ok = proc.returncode == 0 and "backup" in output.lower()
+        checks = summary.get("checks") if isinstance(summary.get("checks"), dict) else {}
+        detection = summary.get("detection_cycles")
+        recovery = summary.get("recovery_cycles")
+        if isinstance(detection, int):
+            detection_cycles.append(detection)
+        if isinstance(recovery, int):
+            recovery_cycles.append(recovery)
+        ok = bool(
+            proc.returncode == 0
+            and checks.get("three_real_heartbeats")
+            and checks.get("nacos_natural_unhealthy")
+            and checks.get("commander_detected_loss")
+            and checks.get("commander_reassigned")
+            and checks.get("backup_completed")
+            and checks.get("workflow_succeeded")
+            and checks.get("detection_within_cycle_budget")
+            and checks.get("recovery_within_cycle_budget")
+        )
         rows.append(
             {
                 "round": idx,
@@ -875,8 +909,16 @@ def run_failover_rounds() -> tuple[list[dict[str, Any]], bool, int | None, int |
                 "elapsed_seconds": elapsed,
                 "primary_started": "[TASK_STARTED]" in output or "Dispatching long task to primary" in output,
                 "failure_mode": "no_idle_real_heartbeat_agent_discovered" if no_idle else "",
-                "detection_cycles": "",
-                "recovery_cycles": "",
+                "heartbeat_interval_s": summary.get("heartbeat_interval_s", 10),
+                "failure_injected_at": summary.get("failure_injected_at", ""),
+                "last_heartbeat_at": summary.get("last_heartbeat_at", ""),
+                "heartbeat_lost_detected_at": summary.get("heartbeat_lost_detected_at", ""),
+                "reassignment_started_at": summary.get("reassignment_started_at", ""),
+                "backup_result_applied_at": summary.get("backup_result_applied_at", ""),
+                "detection_latency_s": summary.get("detection_latency_s", ""),
+                "recovery_latency_s": summary.get("recovery_latency_s", ""),
+                "detection_cycles": detection if detection is not None else "",
+                "recovery_cycles": recovery if recovery is not None else "",
                 "log_file": str(log_path),
             }
         )

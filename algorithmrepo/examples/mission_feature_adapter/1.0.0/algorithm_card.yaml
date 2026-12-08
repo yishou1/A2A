@@ -58,3 +58,6 @@ model_profile:
 safety:
   risk_level: low
   requires_human_review: true
+
+operational_functions:
+  - {function_id: KC-04, function_code: define_target_threat, function_name: Define Target/Threat, role: primary, coverage_level: partial}

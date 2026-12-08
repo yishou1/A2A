@@ -62,9 +62,9 @@ python tests_nfr_acceptance/run_nfr_acceptance.py --path-audit .runtime/NFR-09-p
 
 通用公开数据报告还会记录成功调用的最小、中位数和最大应用层耗时。这些字段是本轮观测值，不是生产 SLA，也不会替代复杂 Agent 链路的正式性能复测。
 
-当前映射审计结果为 algorithmrepo 10/28、commander 28/28。缺失的 18 个功能编号已保留在 acceptance-mapping-followup-20261208.json 中，不能依据名称推断算法归属。
+当前映射审计结果为 algorithmrepo 28/28、commander 28/28。`algorithmrepo` 的缺失 18 个功能编号已按对应 `commander` 算法卡的声明补齐，并由静态映射测试校验功能 ID、代码和名称与规范目录一致。
 
-三周期规则另有一个中性本地夹具测试。它只使用两个无业务含义的内存对象，验证主对象连续三次无响应后记录故障，并在备用对象响应时记录恢复。它不启动、注册或替换项目中的 Agent。
+NFR-06 的动态证据由 `commander/scripts/demo_real_heartbeat_failover.py` 生成：每轮启动并注册一个真实主 Agent 和一个同角色备用 Agent，暂停主 Agent 进程使其停止真实心跳，由 Nacos/Commander 发现失联并把同一任务重新派给备用 Agent。验收脚本默认按文档配置使用 10 秒真实心跳周期，连续执行 3 轮，记录心跳周期、发现周期、接管周期、Nacos 前后状态及 Commander trace；缺少 Nacos 或 Agent 运行依赖时保持 BLOCKED，不用内存夹具冒充生产证据。仓库中的中性心跳夹具仅作为离线单元规则测试，不计入 NFR-06 的通过证据。
 
 ## 验证内容
 

@@ -85,3 +85,7 @@ model_profile:
 safety:
   risk_level: medium
   requires_human_review: true
+
+operational_functions:
+  - {function_id: KC-01, function_code: initial_detection, function_name: Initial Detection, role: primary, coverage_level: partial}
+  - {function_id: KC-03, function_code: re_task_detection, function_name: Re-Task Detection, role: supporting, coverage_level: partial}

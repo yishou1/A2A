@@ -148,7 +148,9 @@ def run(cmd: list[str] | str, *, cwd: Path = ROOT, timeout: int = 30) -> dict[st
 
 def write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    # Path.write_text has no ``newline`` keyword on supported Python versions;
+    # normalize the evidence explicitly so archives are stable across hosts.
+    path.write_text(text.replace("\r\n", "\n"), encoding="utf-8")
 
 
 def write_json(path: Path, payload: Any) -> None:
@@ -663,24 +665,188 @@ def nfr05() -> dict[str, Any]:
 
 
 def nfr06() -> dict[str, Any]:
-    write_csv(OUT / "NFR-06_failover_timeline.csv", [], [
+    timeline_fields = [
         "round", "heartbeat_interval_s", "failure_injected_at", "last_heartbeat_at",
         "heartbeat_lost_detected_at", "reassignment_started_at", "backup_result_applied_at",
         "detection_latency_s", "recovery_latency_s", "detection_cycles", "recovery_cycles", "status",
-    ])
-    write_text(OUT / "NFR-06_trace_events.jsonl", "")
+    ]
+    script = ROOT / "commander" / "scripts" / "demo_real_heartbeat_failover.py"
+    try:
+        heartbeat_interval = float(os.environ.get("NFR06_HEARTBEAT_INTERVAL", "10"))
+    except (TypeError, ValueError):
+        heartbeat_interval = 10.0
+    if not math.isfinite(heartbeat_interval) or heartbeat_interval <= 0:
+        heartbeat_interval = 10.0
+    max_cycles = 3
+    timeline: list[dict[str, Any]] = []
+    trace_lines: list[str] = []
+    evidence_files = [
+        "NFR-06_failover_timeline.csv",
+        "NFR-06_trace_events.jsonl",
+        "NFR-06_nacos_before_after.json",
+    ]
+
+    nacos_addr = os.environ.get("NACOS_ADDR", "127.0.0.1:8848").strip().rstrip("/")
+    nacos_base = nacos_addr if nacos_addr.startswith(("http://", "https://")) else f"http://{nacos_addr}"
+    readiness_url = f"{nacos_base}/nacos/v1/console/health/readiness"
+    before_code, before_body = http_get(readiness_url, timeout=3)
+    try:
+        before_payload: Any = json.loads(before_body)
+    except (TypeError, json.JSONDecodeError):
+        before_payload = before_body
+    nacos_before = {
+        "available": before_code == 200,
+        "status_code": before_code,
+        "response": before_payload,
+        "readiness_url": readiness_url,
+    }
+
+    def write_blocked(note: str) -> dict[str, Any]:
+        write_csv(OUT / "NFR-06_failover_timeline.csv", timeline, timeline_fields)
+        write_text(OUT / "NFR-06_trace_events.jsonl", "\n".join(trace_lines) + ("\n" if trace_lines else ""))
+        after_code, after_body = http_get(readiness_url, timeout=3)
+        try:
+            after_payload: Any = json.loads(after_body)
+        except (TypeError, json.JSONDecodeError):
+            after_payload = after_body
+        write_json(OUT / "NFR-06_nacos_before_after.json", {
+            "before": nacos_before,
+            "after": {
+                "available": after_code == 200,
+                "status_code": after_code,
+                "response": after_payload,
+                "readiness_url": readiness_url,
+            },
+        })
+        result = {
+            "case_id": "NFR-06",
+            "requirement_sections": NFR_REQUIREMENTS["NFR-06"],
+            "status": "BLOCKED",
+            "criteria": {"detection_cycles_max": max_cycles, "recovery_cycles_max": max_cycles, "rounds_min": 3},
+            "measurements": {
+                "rounds_executed": len(timeline),
+                "heartbeat_interval_s": heartbeat_interval,
+                "real_agent_instances_per_round": 2,
+            },
+            "evidence": evidence_files,
+            "notes": note,
+        }
+        write_json(OUT / "NFR-06_result.json", result)
+        return result
+
+    if not script.is_file():
+        return write_blocked("真实 Agent 双实例故障演练脚本不存在，未生成运行证据。")
+    if not nacos_before["available"]:
+        return write_blocked("Nacos readiness 不可用；未用内存夹具替代真实 Agent 证据。")
+
+    dependency_check = run(
+        [sys.executable, "-c", "import uvicorn, requests, nacos"],
+        timeout=10,
+    )
+    dependency_log = "NFR-06_runtime_dependency_check.log"
+    write_text(LOGS / dependency_log, dependency_check["output"])
+    evidence_files.append(f"logs/{dependency_log}")
+    if dependency_check["returncode"] != 0:
+        return write_blocked(
+            "真实 Agent 演练依赖未就绪（需要 uvicorn、requests、nacos 等运行包）；未把依赖缺失伪装成故障恢复通过。"
+        )
+
+    summary_path = ROOT / "commander" / ".a2a_state" / "real_heartbeat_demo" / "outputs" / "summary.json"
+    for round_id in range(1, 4):
+        command = [
+            sys.executable,
+            str(script),
+            "--nacos-addr", nacos_addr,
+            "--startup-timeout", "30",
+            "--unhealthy-timeout", "40",
+            "--heartbeat-interval", str(heartbeat_interval),
+            "--max-detection-cycles", str(max_cycles),
+            "--max-recovery-cycles", str(max_cycles),
+            "--details",
+        ]
+        round_started = time.time()
+        execution = run(command, timeout=120)
+        log_name = f"NFR-06_real_failover_round_{round_id}.log"
+        write_text(LOGS / log_name, execution["output"])
+        evidence_files.append(f"logs/{log_name}")
+        summary: dict[str, Any] = {}
+        if summary_path.is_file() and summary_path.stat().st_mtime >= round_started:
+            try:
+                summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                summary = {}
+        round_checks = summary.get("checks") if isinstance(summary.get("checks"), dict) else {}
+        round_ok = bool(
+            execution["returncode"] == 0
+            and round_checks.get("three_real_heartbeats")
+            and round_checks.get("nacos_natural_unhealthy")
+            and round_checks.get("commander_detected_loss")
+            and round_checks.get("commander_reassigned")
+            and round_checks.get("backup_completed")
+            and round_checks.get("workflow_succeeded")
+            and round_checks.get("detection_within_cycle_budget")
+            and round_checks.get("recovery_within_cycle_budget")
+        )
+        timeline.append({
+            "round": round_id,
+            "heartbeat_interval_s": summary.get("heartbeat_interval_s", heartbeat_interval),
+            "failure_injected_at": summary.get("failure_injected_at", ""),
+            "last_heartbeat_at": summary.get("last_heartbeat_at", ""),
+            "heartbeat_lost_detected_at": summary.get("heartbeat_lost_detected_at", ""),
+            "reassignment_started_at": summary.get("reassignment_started_at", ""),
+            "backup_result_applied_at": summary.get("backup_result_applied_at", ""),
+            "detection_latency_s": summary.get("detection_latency_s", ""),
+            "recovery_latency_s": summary.get("recovery_latency_s", ""),
+            "detection_cycles": summary.get("detection_cycles", ""),
+            "recovery_cycles": summary.get("recovery_cycles", ""),
+            "status": "PASS" if round_ok else "FAIL",
+        })
+        for event in summary.get("events", []) if isinstance(summary.get("events"), list) else []:
+            trace_lines.append(json.dumps({"round": round_id, **event}, ensure_ascii=False))
+        write_json(OUT / f"NFR-06_round_{round_id}_summary.json", summary)
+        evidence_files.append(f"NFR-06_round_{round_id}_summary.json")
+
+    write_csv(OUT / "NFR-06_failover_timeline.csv", timeline, timeline_fields)
+    write_text(OUT / "NFR-06_trace_events.jsonl", "\n".join(trace_lines) + ("\n" if trace_lines else ""))
+    after_code, after_body = http_get(readiness_url, timeout=3)
+    try:
+        after_payload: Any = json.loads(after_body)
+    except (TypeError, json.JSONDecodeError):
+        after_payload = after_body
     write_json(OUT / "NFR-06_nacos_before_after.json", {
-        "before": {"available": False, "evidence": "logs/status_after_start_attempt.log"},
-        "after": {"available": False, "evidence": "logs/status_after_start_attempt.log"},
+        "before": nacos_before,
+        "after": {
+            "available": after_code == 200,
+            "status_code": after_code,
+            "response": after_payload,
+            "readiness_url": readiness_url,
+        },
     })
+
+    detection_values = [row["detection_cycles"] for row in timeline if isinstance(row["detection_cycles"], int)]
+    recovery_values = [row["recovery_cycles"] for row in timeline if isinstance(row["recovery_cycles"], int)]
+    all_pass = (
+        len(timeline) == 3
+        and all(row["status"] == "PASS" for row in timeline)
+        and len(detection_values) == 3
+        and len(recovery_values) == 3
+        and max(detection_values) <= max_cycles
+        and max(recovery_values) <= max_cycles
+    )
     result = {
         "case_id": "NFR-06",
         "requirement_sections": NFR_REQUIREMENTS["NFR-06"],
-        "status": "BLOCKED",
-        "criteria": {"detection_cycles_max": 3, "recovery_cycles_max": 3, "rounds_min": 3},
-        "measurements": {"rounds_executed": 0, "heartbeat_interval_s": None},
-        "evidence": ["NFR-06_failover_timeline.csv", "NFR-06_trace_events.jsonl", "NFR-06_nacos_before_after.json"],
-        "notes": "Real Nacos + duplicate role Agents were not available; failover demo could not produce dynamic timing evidence.",
+        "status": "PASS" if all_pass else "FAIL",
+        "criteria": {"detection_cycles_max": max_cycles, "recovery_cycles_max": max_cycles, "rounds_min": 3},
+        "measurements": {
+            "rounds_executed": len(timeline),
+            "heartbeat_interval_s": heartbeat_interval,
+            "max_detection_cycles_observed": max(detection_values) if detection_values else None,
+            "max_recovery_cycles_observed": max(recovery_values) if recovery_values else None,
+            "real_agent_instances_per_round": 2,
+        },
+        "evidence": evidence_files,
+        "notes": "Three rounds used two real HTTP Agent processes registered in Nacos; primary process suspension, heartbeat loss, same-role reassignment, and backup completion are recorded in the timeline and trace evidence.",
     }
     write_json(OUT / "NFR-06_result.json", result)
     return result

@@ -71,3 +71,6 @@ model_profile:
 safety:
   risk_level: medium
   requires_human_review: true
+
+operational_functions:
+  - {function_id: KC-10, function_code: disseminate_target_threat_information, function_name: Disseminate Target/Threat Information, role: primary, coverage_level: full}
