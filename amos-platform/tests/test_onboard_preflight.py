@@ -120,6 +120,18 @@ def test_switching_to_other_scenarios_disables_preflight(monkeypatch, scenario_i
         engine.onboard_preflight.close()
 
 
+def test_maritime_preflight_is_enabled_after_restart_without_environment_flag(monkeypatch):
+    monkeypatch.setenv("AMOS_ONBOARD_RECOVERY_DEMO", "0")
+    engine = SimEngine()
+    try:
+        engine.load_scenario(get_scenario("maritime-convoy-air-defense"))
+        assert engine.onboard_preflight.enabled
+        engine.load_scenario(get_scenario("coastal-joint-recon-strike"))
+        assert not engine.onboard_preflight.enabled
+    finally:
+        engine.onboard_preflight.close()
+
+
 def test_automatic_recovery_waits_for_explicit_continue():
     recovery = OnboardPreflight(enabled=True, auto_delay=.005, stage_delay=.005)
     try:

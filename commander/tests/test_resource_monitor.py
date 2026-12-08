@@ -82,6 +82,13 @@ class ResourceMonitorTest(unittest.TestCase):
                 "lease_workflow_id": "wf-integration-metadata-limit",
                 "lease_work_item": "wf-integration-metadata-limit:activity-002",
                 "circuit_state": "closed",
+                "resource_monitor_available": "true",
+                "resource_cpu_percent": "12.5",
+                "resource_memory_percent": "48.0",
+                "resource_gpu_available": "false",
+                "resource_sampled_at": "2026-12-08T03:00:00+00:00",
+                "quality_success_rate": "0.98",
+                "quality_avg_latency_ms": "120.0",
                 **{f"resource_metric_{index}": index / 10 for index in range(100)},
             }
         )
@@ -92,6 +99,10 @@ class ResourceMonitorTest(unittest.TestCase):
         self.assertEqual(metadata["active_tasks"], "0")
         self.assertEqual(metadata["lease_workflow_id"], "wf-integration-metadata-limit")
         self.assertEqual(metadata["circuit_state"], "closed")
+        self.assertEqual(metadata["resource_cpu_percent"], "12.5")
+        self.assertEqual(metadata["resource_memory_percent"], "48.0")
+        self.assertEqual(metadata["resource_gpu_available"], "false")
+        self.assertEqual(metadata["quality_success_rate"], "0.98")
         self.assertLessEqual(len(json.dumps(metadata, ensure_ascii=True)), 1000)
 
     def test_agent_metrics_include_resources_without_rejecting_tasks(self):

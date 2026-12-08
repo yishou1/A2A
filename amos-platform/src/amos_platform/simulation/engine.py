@@ -183,7 +183,10 @@ class SimEngine:
             self.onboard_preflight.close()
             # Only the maritime convoy scenario includes this preflight rehearsal.
             if scenario.get("id") == "maritime-convoy-air-defense":
-                self.onboard_preflight = OnboardPreflight()
+                # This is an operator-visible part of the maritime preflight
+                # flow, so it must remain enabled after a service restart.
+                # Other scenarios keep the recovery interlock disabled.
+                self.onboard_preflight = OnboardPreflight(enabled=True)
             else:
                 self.onboard_preflight = OnboardPreflight(enabled=False)
 

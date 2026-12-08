@@ -58,6 +58,21 @@ class NacosRegistry:
         "circuit_open_until_ts",
         "circuit_opened_at_ts",
     )
+    # Resource and quality telemetry are part of the frozen scheduling
+    # evidence. Keep them ahead of optional endpoint/model descriptions when
+    # the Nacos metadata payload needs compacting.
+    PRIORITY_TELEMETRY_KEYS = (
+        "resource_monitor_available",
+        "resource_cpu_percent",
+        "resource_memory_percent",
+        "resource_gpu_available",
+        "resource_gpu_percent",
+        "resource_sampled_at",
+        "quality_success_rate",
+        "quality_avg_latency_ms",
+        "quality_tasks_completed",
+        "quality_tasks_failed",
+    )
 
     @staticmethod
     def _nacos_metadata(metadata):
@@ -103,6 +118,15 @@ class NacosRegistry:
         for key, value in metadata.items():
             if key.startswith(("lease_", "unavailable_")):
                 compact[key] = value
+
+        # Preserve the fields used by SchedulingPolicy and the quality
+        # scorer before optional model cards, endpoints, and descriptions.
+        for key in cls.PRIORITY_TELEMETRY_KEYS:
+            if key not in metadata:
+                continue
+            candidate = {**compact, key: metadata[key]}
+            if serialized_length(candidate) <= cls.MAX_METADATA_JSON_LENGTH:
+                compact[key] = metadata[key]
 
         # skill_ids is the dispatch contract. The verbose localized `skills`
         # description is optional and is the largest field on TIA agents.
