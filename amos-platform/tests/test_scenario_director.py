@@ -890,6 +890,83 @@ def test_authorization_at_gate_instant_counts_despite_rounding() -> None:
     ) is True
 
 
+def test_authorization_at_half_centisecond_boundary_counts_as_gate_event() -> None:
+    """半厘秒边界不能因 Python 四舍五入方向变化而重新打开授权闸门。"""
+    runtime = PlatformRuntime()
+    director = DirectorService(runtime)
+    director.configure(
+        scenario_id="air-space-sea-carrier-strike",
+        mode="demonstration",
+        branch="standard",
+        seed=76091,
+    )
+    engine = runtime.get_engine()
+    # The checkpoint keeps three decimals while the fire event is serialized
+    # to two; round(4568.875, 2) would incorrectly move the boundary to 4568.88.
+    engine.events.append({
+        "type": "authorized_fire_command",
+        "command_source": "operator",
+        "sim_time": 4568.87,
+    })
+    assert director._has_authorized_engagement(since_sec=4568.875) is True
+
+
+def test_stale_fire_stage_does_not_pause_after_target_is_consumed(monkeypatch) -> None:
+    """授权投影和导演轮询交错时，不应把已发射目标判成异常暂停。"""
+    runtime = PlatformRuntime()
+    director = DirectorService(runtime)
+    director.configure(
+        scenario_id="air-space-sea-carrier-strike",
+        mode="demonstration",
+        branch="standard",
+        seed=76091,
+    )
+    engine = runtime.get_engine()
+    run_id = str(director.state()["run_id"])
+    checkpoint = {
+        "checkpoint_id": "ASC-CP-WAVE1",
+        "reached_at_sec": 3399.074,
+        "analysis_status": "submitted",
+        "analysis_blocking": False,
+        "requires_operator_action": True,
+        "operator_action_type": "fire",
+        "engagement_wave": 1,
+    }
+    director._state.update({
+        "director_status": "awaiting_authorization",
+        "awaiting_authorization": True,
+        "authorization_stage": "fire",
+        "current_checkpoint": checkpoint,
+    })
+    engine.clock.update({
+        "run_id": run_id,
+        "running": True,
+        "lifecycle": "running",
+        "director_status": "awaiting_authorization",
+    })
+    engine.events.append({
+        "type": "authorized_fire_command",
+        "command_source": "operator",
+        "sim_time": 3399.07,
+    })
+    monkeypatch.setattr(director, "_authorization_stage", lambda: "fire")
+    monkeypatch.setattr(director, "_authorization_candidate_exists", lambda: False)
+
+    class StopAfterOnePoll:
+        polls = 0
+
+        def wait(self, timeout: float) -> bool:
+            self.polls += 1
+            return self.polls > 1
+
+    director._auto_stop = StopAfterOnePoll()
+    director._auto_thread = threading.current_thread()
+    director._auto_monitor(director._auto_generation, run_id)
+
+    assert engine.clock["running"] is True
+    assert director.state()["last_error"] is None
+
+
 def test_operator_gate_submission_is_deferred() -> None:
     """操作员门检查点的分析提交走后台线程：先出弹窗状态，提交结果稍后补齐。"""
     started = threading.Event()

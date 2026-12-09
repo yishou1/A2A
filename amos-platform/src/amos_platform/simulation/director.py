@@ -512,14 +512,19 @@ class DirectorService:
         # ``reached_at_sec`` is rounded to three decimals while weapon events
         # round their sim_time to two, so an authorization issued at the exact
         # paused gate instant can compare one millisecond "early" and make the
-        # director wait forever for an authorization it already has.  Compare
-        # at the event's own precision.
-        boundary = round(float(since_sec), 2)
+        # director wait forever for an authorization it already has.  A plain
+        # ``round(..., 2)`` is not sufficient here: Python rounds a half-way
+        # value such as 4568.875 upward, while the event is serialized as
+        # 4568.87.  Treat the event timestamp as a quantized observation and
+        # allow a small, bounded tolerance instead of changing the event's
+        # causal order.
+        boundary = float(since_sec or 0.0)
+        event_time_tolerance = 0.02
         return any(
             isinstance(event, dict)
             and event.get("type") == "authorized_fire_command"
             and event.get("command_source") == "operator"
-            and round(float(event.get("sim_time", 0) or 0), 2) >= boundary
+            and float(event.get("sim_time", 0) or 0) + event_time_tolerance >= boundary
             for event in self.runtime.get_engine().events
         )
 
@@ -1222,6 +1227,19 @@ class DirectorService:
                         and current_checkpoint.get("requires_operator_action")
                         and not self._authorization_candidate_exists()
                     ):
+                        # The target is marked ineligible immediately after a
+                        # successful fire (max_salvos_per_track=1).  This
+                        # branch can still see the previous loop's FIRE stage
+                        # while the operator command is being projected.  Do
+                        # not pause a just-authorized wave merely because its
+                        # target has already transitioned to "completed".
+                        if (
+                            authorization_stage == "fire"
+                            and self._has_authorized_engagement(
+                                since_sec=float(current_checkpoint.get("reached_at_sec", 0) or 0),
+                            )
+                        ):
+                            continue
                         analysis_status = str(current_checkpoint.get("analysis_status") or "")
                         if analysis_status in {"submitting", "submitted", "running", "backend_unreachable"}:
                             # Missing eligibility is expected until the
