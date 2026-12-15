@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>离线航路预览</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px 20px; background: #f0f4f5; color: #132c36;
+      font: 16px/1.55 "Microsoft YaHei", system-ui, sans-serif; }
+    main { max-width: 610px; margin: 0 auto; padding: 26px; border: 1px solid #d5e0e3;
+      border-radius: 14px; background: white; }
+    h1 { margin: 0 0 6px; font-size: 26px; }
+    p { margin: 0 0 14px; }
+    .hint { color: #465d69; }
+    .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin: 18px 0; }
+    button, select { font: inherit; }
+    .toolbar button, select { padding: 6px 12px; border-radius: 6px; border: 1px solid #b3c6cd;
+      background: white; color: #132c36; }
+    button:not(:disabled), select { cursor: pointer; }
+    #plan:not(:disabled) { background: #136159; border-color: #136159; color: white; }
+    #plan:disabled { background: #e9eeef; color: #61757d; }
+    .map { position: relative; }
+    #grid { display: grid; background: #edf3f4; border: 1px solid #afc3cb; }
+    .cell { aspect-ratio: 1; min-width: 0; border: 0; border-right: 1px solid #cadbdf;
+      border-bottom: 1px solid #cadbdf; background: #e8f3f4; color: #082b2b; font-weight: bold; }
+    .cell:disabled { background: #526572; }
+    .cell.start { background: #82d8c4; }
+    .cell.goal { background: #ffd983; }
+    .cell:focus-visible, .toolbar :focus-visible { outline: 2px solid #1b545e; outline-offset: -3px; }
+    svg { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px);
+      pointer-events: none; }
+    polyline { fill: none; stroke: #075e58; stroke-width: .09; stroke-linecap: round; stroke-linejoin: round; }
+    #waypoint-markers circle { fill: #075e58; stroke: #fff; stroke-width: .035; }
+    #status { margin: 12px 0 0; min-height: 26px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>离线航路预览</h1>
+  <p class="hint">选择虚构地图，在网格上依次点选起点和终点。深色格不可通行。</p>
+  <div class="toolbar">
+    <label for="map-id">地图</label>
+    <select id="map-id">
+      <option value="open">开阔地图</option>
+      <option value="detour" selected>绕障地图</option>
+      <option value="separated">隔断地图</option>
+    </select>
+    <label for="vehicle-type">载体</label>
+    <select id="vehicle-type">
+      <option value="">通用</option>
+      <option value="aircraft">飞机</option>
+      <option value="vessel">船舶</option>
+    </select>
+    <button id="plan" type="button" disabled>规划路线</button>
+    <button id="clear" type="button">清除选点</button>
+  </div>
+  <div class="map">
+    <div id="grid"></div>
+    <svg id="overlay" aria-hidden="true" preserveAspectRatio="none">
+      <polyline id="line"></polyline>
+      <g id="waypoint-markers"></g>
+    </svg>
+  </div>
+  <p id="status" role="status">正在读取地图…</p>
+</main>
+<script>
+  (function () {
+    "use strict";
+    var maps, start, goal, revision = 0, mapRevision = 0;
+    var selector = document.getElementById("map-id");
+    var vehicle = document.getElementById("vehicle-type");
+    var grid = document.getElementById("grid");
+    var overlay = document.getElementById("overlay");
+    var line = document.getElementById("line");
+    var markers = document.getElementById("waypoint-markers");
+    var plan = document.getElementById("plan");
+    var status = document.getElementById("status");
+    var cells = [];
+
+    function paintSelection() {
+      cells.forEach(function (item) {
+        var isStart = start && item.row === start.row && item.col === start.col;
+        var isGoal = goal && item.row === goal.row && item.col === goal.col;
+        item.button.classList.toggle("start", Boolean(isStart));
+        item.button.classList.toggle("goal", Boolean(isGoal));
+        item.button.textContent = isStart ? "起" : isGoal ? "终" : "";
+      });
+      plan.disabled = !start || !goal;
+    }
+
+    function clearRoute() {
+      line.removeAttribute("points");
+      markers.textContent = "";
+    }
+
+    function drawRoute(waypoints) {
+      line.setAttribute("points", waypoints.map(function (point) {
+        return (point.col + 0.5) + "," + (point.row + 0.5);
+      }).join(" "));
+      waypoints.slice(1, -1).forEach(function (point) {
+        var marker = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        marker.setAttribute("cx", point.col + 0.5);
+        marker.setAttribute("cy", point.row + 0.5);
+        marker.setAttribute("r", 0.095);
+        markers.appendChild(marker);
+      });
+    }
+
+    function selectCell(row, col) {
+      revision += 1;
+      clearRoute();
+      if (!start || goal) {
+        start = {row: row, col: col};
+        goal = null;
+      } else {
+        goal = {row: row, col: col};
+      }
+      paintSelection();
+      status.textContent = goal ? "已选好起点和终点。" : "请选择终点。";
+    }
+
+    function clear() {
+      revision += 1;
+      start = goal = null;
+      clearRoute();
+      paintSelection();
+      status.textContent = "请选择起点。";
+    }
+
+    function renderMap() {
+      if (!maps) return;
+      var rows = maps[selector.value];
+      grid.textContent = "";
+      grid.style.gridTemplateColumns = "repeat(" + rows[0].length + ", minmax(0, 1fr))";
+      overlay.setAttribute("viewBox", "0 0 " + rows[0].length + " " + rows.length);
+      cells = [];
+      rows.forEach(function (row, r) {
+        row.split("").forEach(function (value, c) {
+          var button = document.createElement("button");
+          button.type = "button";
+          button.className = "cell";
+          button.disabled = value === "#";
+          button.setAttribute("aria-label", "第 " + (r + 1) + " 行第 " + (c + 1) + " 列");
+          button.addEventListener("click", function () { selectCell(r, c); });
+          grid.appendChild(button);
+          cells.push({row: r, col: c, button: button});
+        });
+      });
+      clear();
+    }
+
+    selector.addEventListener("change", renderMap);
+    vehicle.addEventListener("change", loadMaps);
+    document.getElementById("clear").addEventListener("click", function () { if (maps) clear(); });
+    plan.addEventListener("click", function () {
+      if (!start || !goal) return;
+      var pending = ++revision;
+      clearRoute();
+      plan.disabled = true;
+      status.textContent = "正在规划…";
+      var inputs = {map_id: selector.value, start: start, goal: goal};
+      if (vehicle.value) inputs.vehicle_type = vehicle.value;
+      fetch("/preview/run", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(inputs)
+      }).then(function (response) { return response.json(); }).then(function (body) {
+        if (pending !== revision) return;
+        if (!body.ok) {
+          var error = body.error || body.message;
+          status.textContent = typeof error === "string"
+            ? error : (error && error.message) || "算法调用失败，请检查演示算法包是否已激活。";
+          return;
+        }
+        var result = body.outputs;
+        if (result.status === "ok") {
+          drawRoute(result.waypoints);
+          status.textContent = "规划完成 · 长度 " + result.length_cells.toFixed(2) + " 格 · "
+            + result.waypoints.length + " 个航点";
+        } else {
+          status.textContent = result.status === "no_path" ? "两点之间没有可行路线。" : "起点或终点不可用。";
+        }
+      }).catch(function () {
+        if (pending === revision) status.textContent = "规划请求失败，请检查本机服务。";
+      }).then(function () { if (pending === revision) paintSelection(); });
+    });
+    function loadMaps() {
+      var pending = ++mapRevision;
+      maps = null;
+      grid.textContent = "";
+      cells = [];
+      clear();
+      status.textContent = "正在读取地图…";
+      var query = vehicle.value ? "?vehicle_type=" + encodeURIComponent(vehicle.value) : "";
+      fetch("/preview/maps" + query).then(function (response) {
+        return response.json().then(function (data) {
+          if (response.status === 503) throw new Error("通行规则配置有误，请检查规则文件及其路径。");
+          if (!response.ok) throw new Error("无法读取演示地图。");
+          return data;
+        });
+      }).then(function (data) {
+        if (pending !== mapRevision) return;
+        maps = data;
+        renderMap();
+      }).catch(function (error) {
+        if (pending === mapRevision) status.textContent = error.message;
+      });
+    }
+
+    loadMaps();
+  })();
+</script>
+</body>
+</html>

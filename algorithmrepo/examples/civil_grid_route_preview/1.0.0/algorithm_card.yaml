@@ -1,0 +1,57 @@
+algorithm_id: civil_grid_route_preview
+version: 1.0.0
+display_name: Civil Grid Route Preview
+backend_type: python_http_service
+status: validated
+task_family: route_preview
+modalities:
+  input: [structured_json]
+  output: [structured_json]
+capabilities: [fictional_grid_route_preview]
+agent_card:
+  summary: Offline route preview on three built-in fictional grids.
+  when_to_use:
+    - Preview or test a route between two cells in a bundled fictional grid.
+  when_not_to_use:
+    - Requests using geographic coordinates, live maps, or external map data.
+  input_description: Bundled map ID, zero-based start and goal cells, and optional fictional vehicle type.
+  output_description: Status, whether a configured rule was applied, the full A* path, and route length in grid cell units.
+machine_spec:
+  input_schema_ref: input.schema.json
+  output_schema_ref: output.schema.json
+  runtime:
+    backend_type: python_http_service
+    endpoint: http://127.0.0.1:9079/predict
+    health_endpoint: http://127.0.0.1:9079/health
+    metadata_endpoint: http://127.0.0.1:9079/metadata
+    timeout_ms: 5000
+constraints:
+  max_request_bytes: 4096
+  batch_supported: false
+  streaming_supported: false
+resource_requirements:
+  min_cpu_cores: 1
+  recommended_cpu_cores: 1
+  min_memory_mb: 128
+  recommended_memory_mb: 256
+  min_gpu_count: 0
+  gpu_type: none
+  min_vram_mb: 0
+  recommended_vram_mb: 0
+  disk_mb: 1
+  min_bandwidth_mbps: 1
+  recommended_bandwidth_mbps: 5
+  bandwidth_basis: "Deployment estimates for small loopback JSON requests, not a throughput SLA."
+model_profile:
+  parameter_count: 0
+  parameter_count_text: "Deterministic graph search has no learned parameters."
+  flops: 0
+  flops_text: "No fixed model FLOP count: search effort varies with the selected grid and endpoints."
+  model_size_mb: 0
+  precision: fp64
+provenance:
+  implementation_kind: deterministic_source_algorithm
+  training_required: false
+safety:
+  risk_level: low
+  requires_human_review: false

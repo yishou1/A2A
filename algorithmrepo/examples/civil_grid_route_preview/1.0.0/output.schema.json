@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "required": ["map_id", "status", "reason", "rules_applied", "waypoints", "length_cells", "grid_cost_cells"],
+  "additionalProperties": false,
+  "properties": {
+    "map_id": {"type": "string", "enum": ["open", "detour", "separated"]},
+    "status": {"type": "string", "enum": ["ok", "no_path", "invalid_endpoint"]},
+    "reason": {"type": ["string", "null"]},
+    "rules_applied": {"type": "boolean", "description": "Whether an explicit rule matched the map and vehicle type."},
+    "length_cells": {"type": ["number", "null"], "minimum": 0, "description": "Sum of the lengths of adjacent grid steps."},
+    "grid_cost_cells": {"type": ["number", "null"], "minimum": 0, "description": "A* path cost. Equal to length_cells for this cost model."},
+    "waypoints": {
+      "type": "array",
+      "description": "Full sequence of consecutive grid cells from start to goal, including both endpoints.",
+      "items": {
+        "type": "object",
+        "required": ["row", "col"],
+        "additionalProperties": false,
+        "properties": {
+          "row": {"type": "integer", "minimum": 0, "maximum": 5},
+          "col": {"type": "integer", "minimum": 0, "maximum": 7}
+        }
+      }
+    }
+  }
+}

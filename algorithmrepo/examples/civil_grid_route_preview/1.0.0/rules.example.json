@@ -1,0 +1,7 @@
+[
+  {
+    "map_id": "open",
+    "vehicle_type": "vessel",
+    "blocked_cells": [{"row": 1, "col": 3}]
+  }
+]
