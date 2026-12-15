@@ -1,0 +1,12 @@
+{
+  "request_id": "civil-grid-open-001",
+  "trace_id": "civil-grid-golden",
+  "algorithm_id": "civil_grid_route_preview",
+  "version": "1.0.0",
+  "backend_type": "python_http_service",
+  "inputs": {
+    "map_id": "open",
+    "start": {"row": 1, "col": 1},
+    "goal": {"row": 4, "col": 6}
+  }
+}

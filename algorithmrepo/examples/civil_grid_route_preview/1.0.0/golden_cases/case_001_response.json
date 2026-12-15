@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "request_id": "civil-grid-open-001",
+  "trace_id": "civil-grid-golden",
+  "algorithm_id": "civil_grid_route_preview",
+  "version": "1.0.0",
+  "outputs": {
+    "map_id": "open",
+    "status": "ok",
+    "reason": null,
+    "rules_applied": false,
+    "waypoints": [
+      {"row": 1, "col": 1},
+      {"row": 2, "col": 2},
+      {"row": 2, "col": 3},
+      {"row": 3, "col": 4},
+      {"row": 3, "col": 5},
+      {"row": 4, "col": 6}
+    ],
+    "length_cells": 6.242641,
+    "grid_cost_cells": 6.242641
+  },
+  "error": null
+}

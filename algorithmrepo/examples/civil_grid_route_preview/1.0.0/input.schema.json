@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "description": "Start and goal in an embedded fictional grid. Coordinates are zero-based row and column indexes.",
+  "required": ["map_id", "start", "goal"],
+  "additionalProperties": false,
+  "properties": {
+    "map_id": {"type": "string", "enum": ["open", "detour", "separated"]},
+    "vehicle_type": {"type": "string", "enum": ["aircraft", "vessel"], "description": "Optional vehicle type used to select rules for the fictional grid."},
+    "start": {
+      "type": "object",
+      "required": ["row", "col"],
+      "additionalProperties": false,
+      "properties": {"row": {"type": "integer"}, "col": {"type": "integer"}}
+    },
+    "goal": {
+      "type": "object",
+      "required": ["row", "col"],
+      "additionalProperties": false,
+      "properties": {"row": {"type": "integer"}, "col": {"type": "integer"}}
+    }
+  }
+}
