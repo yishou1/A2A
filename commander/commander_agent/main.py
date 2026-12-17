@@ -14,7 +14,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from registry.nacos_manager import NacosRegistry
 from a2a_protocol.client import A2AClient
-from a2a_protocol.messages import is_success_response
+from a2a_protocol.messages import is_in_progress_response, is_success_response
 from a2a_protocol.messages import build_task_response
 from bpel_workflow import BPELActivatity, BPELWorkflowCatalog
 from commander_agent.agent_leases import AgentLeaseManager
@@ -1337,6 +1337,24 @@ class CommanderAgent:
                     return True, None
 
                 res = client.send_message(task_payload)
+                if is_in_progress_response(res):
+                    task_id = res.get("task_id")
+                    if not task_id:
+                        raise RuntimeError("Agent returned an async response without task_id")
+                    completion_timeout = float(
+                        task_payload.get(
+                            "async_completion_timeout_seconds",
+                            os.environ.get("A2A_ASYNC_COMPLETION_TIMEOUT_SECONDS", "60"),
+                        )
+                    )
+                    res = client.wait_for_task(
+                        task_id,
+                        timeout_seconds=completion_timeout,
+                    )
+                    if not is_success_response(res):
+                        raise RuntimeError(
+                            res.get("error") or res.get("message") or "Asynchronous task failed"
+                        )
                 required_skill = self._required_skill_from_payload(role_needed, task_payload)
                 validate_task_response(
                     task_payload,

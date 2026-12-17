@@ -110,6 +110,8 @@ def validate_task_response(
     output_hint = task_payload.get("output_hint")
     status = str(response.get("status") or "").lower()
     if status not in {
+        "submitted",
+        "working",
         "completed",
         "succeeded",
         "success",

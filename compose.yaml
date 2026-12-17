@@ -43,7 +43,8 @@ services:
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_MAX_LOADED_MODELS: "2"
     volumes:
-      - ollama_models:/root/.ollama
+      # Keep downloaded Qwen models on the project drive (normally D:).
+      - ${A2A_OLLAMA_DATA:-./.runtime/docker-data/ollama}:/root/.ollama
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 10s
@@ -165,7 +166,8 @@ services:
     volumes:
       - a2a_runtime:/app/.runtime
       - a2a_state:/app/commander/.a2a_state
-      - hf_cache:/root/.cache/huggingface
+      # Keep Hugging Face model/cache files on the project drive (normally D:).
+      - ${A2A_HF_CACHE:-./.runtime/docker-data/huggingface}:/root/.cache/huggingface
     ports:
       - "127.0.0.1:${A2A_GATEWAY_HOST_PORT:-8030}:8030"
     depends_on:
@@ -222,9 +224,7 @@ services:
     restart: unless-stopped
 
 volumes:
-  ollama_models:
   a2a_runtime:
   a2a_state:
   amos_instance:
-  hf_cache:
   synapserag_data:

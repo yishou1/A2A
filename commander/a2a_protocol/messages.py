@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 from protocol_contracts import PROTOCOL_VERSION
 
 
+NON_TERMINAL_STATUSES = {"submitted", "working"}
 TERMINAL_SUCCESS_STATUSES = {"completed", "succeeded", "success", "accepted"}
 TERMINAL_FAILURE_STATUSES = {
     "failed",
@@ -31,6 +32,10 @@ def is_success_response(response: Dict[str, Any] | None) -> bool:
     if response.get("error"):
         return False
     return status in TERMINAL_SUCCESS_STATUSES
+
+
+def is_in_progress_response(response: Dict[str, Any] | None) -> bool:
+    return normalize_status((response or {}).get("status")) in NON_TERMINAL_STATUSES
 
 
 def build_task_response(

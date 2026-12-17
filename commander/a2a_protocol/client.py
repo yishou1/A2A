@@ -2,7 +2,9 @@ import requests
 import sseclient
 from typing import Dict, Any
 
-from a2a_protocol.messages import is_success_response
+import time
+
+from a2a_protocol.messages import is_in_progress_response, is_success_response
 
 
 class A2AClientError(RuntimeError):
@@ -54,12 +56,34 @@ class A2AClient:
         res = self.http.post(url, json=task_payload, headers=headers, timeout=self.timeout)
         res.raise_for_status()
         payload = res.json()
-        if not is_success_response(payload):
+        if not is_success_response(payload) and not is_in_progress_response(payload):
             raise A2AClientError(
                 payload.get("error") or payload.get("message") or "Agent returned failed response",
                 response_payload=payload,
             )
         return payload
+
+    def get_task(self, task_id: str):
+        """Fetch the durable status of an asynchronous A2A task."""
+        if not self.jwt_token:
+            self.authenticate()
+        endpoint = (self.agent_card or {}).get("taskStatusEndpoint", "/tasks/{task_id}")
+        url = f"{self.base_url}{endpoint.replace('{task_id}', str(task_id))}"
+        headers = {"Authorization": f"Bearer {self.jwt_token}"}
+        res = self.http.get(url, headers=headers, timeout=self.timeout)
+        res.raise_for_status()
+        return res.json()
+
+    def wait_for_task(self, task_id: str, timeout_seconds: float = 60.0, poll_interval: float = 0.2):
+        deadline = time.monotonic() + max(0.1, float(timeout_seconds))
+        while True:
+            payload = self.get_task(task_id)
+            status = str(payload.get("status") or "").lower()
+            if status not in {"submitted", "working"}:
+                return payload
+            if time.monotonic() >= deadline:
+                raise A2AClientError("Timed out waiting for asynchronous task", payload)
+            time.sleep(max(0.05, float(poll_interval)))
 
     def send_message_stream(self, task_payload: Dict[str, Any]):
         """4. sendMessageStream API using SSE"""

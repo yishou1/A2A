@@ -68,6 +68,11 @@ AGENTS: dict[str, dict[str, Any]] = {
 }
 
 AUTH_HEADERS = {"Authorization": "Bearer mock-jwt-token-abcd"}
+ASYNC_RECEIPT_SKILLS = {
+    "decision_planning_analysis",
+    "compliance_authorization",
+    "plan_strike_control",
+}
 
 
 def _load_base_module():
@@ -692,12 +697,25 @@ def run_concurrency() -> None:
     )
 
 
-def skill_performance_sample(result: dict[str, Any], *, business_ok: bool) -> dict[str, Any]:
+def skill_performance_sample(
+    result: dict[str, Any], *, business_ok: bool, receipt_only: bool = False
+) -> dict[str, Any]:
     latency = result["latency_ms"]
     measured = latency is not None and math.isfinite(latency) and latency > 0
     http_status = result["http_status"]
-    success = http_status is not None and 200 <= http_status < 300 and business_ok
     body = result.get("body")
+    body_status = str(body.get("status") or "").lower() if isinstance(body, dict) else ""
+    receipt_ok = (
+        receipt_only
+        and isinstance(body, dict)
+        and body_status in {"submitted", "working"}
+        and body.get("accepted") is True
+    )
+    success = (
+        http_status is not None
+        and 200 <= http_status < 300
+        and (receipt_ok if receipt_only else business_ok)
+    )
     error = body.get("error") if isinstance(body, dict) else None
     return {
         "http_status": http_status,
@@ -707,13 +725,17 @@ def skill_performance_sample(result: dict[str, Any], *, business_ok: bool) -> di
         "response_bytes": result["response_bytes"],
         "throughput_kb_s": result["response_bytes"] * 1000 / (1024 * latency)
         if success and measured else None,
-        "status": "completed" if success else "failed",
+        "status": "accepted" if receipt_ok else ("completed" if success else "failed"),
+        "response_mode": "receipt" if receipt_only else "completed",
     }
 
 
-def skill_performance_passes(rows: list[dict[str, Any]], limit_ms: int) -> bool:
+def skill_performance_passes(
+    rows: list[dict[str, Any]], limit_ms: int, allowed_statuses: set[str] | None = None
+) -> bool:
+    allowed_statuses = allowed_statuses or {"completed"}
     return bool(rows) and all(
-        row["status"] == "completed"
+        row["status"] in allowed_statuses
         and row["latency_ms"] is not None and row["latency_ms"] <= limit_ms
         and row["throughput_kb_s"] is not None and row["throughput_kb_s"] >= 5
         for row in rows
@@ -758,11 +780,16 @@ def run_skill_registry_and_perf(cards: dict[str, Any]) -> None:
             payload = payload_for(role, tag=f"nfr08-normal-{iteration}", extra_bytes=256)
             result = post_json(f"http://127.0.0.1:{AGENTS[role]['port']}/sendMessage", payload, timeout=30)
             body = result["body"] if isinstance(result["body"], dict) else {}
+            receipt_only = AGENTS[role]["required_skill"] in ASYNC_RECEIPT_SKILLS
             normal_rows.append(
                 {
                     "skill_id": AGENTS[role]["required_skill"],
                     "iteration": iteration,
-                    **skill_performance_sample(result, business_ok=body.get("status") == "completed"),
+                    **skill_performance_sample(
+                        result,
+                        business_ok=body.get("status") == "completed",
+                        receipt_only=receipt_only,
+                    ),
                 }
             )
     complex_rows = []
@@ -800,7 +827,7 @@ def run_skill_registry_and_perf(cards: dict[str, Any]) -> None:
         OUT / "NFR-08_normal_skill_performance.csv",
         normal_rows,
         ["skill_id", "iteration", "latency_ms", "response_bytes", "throughput_kb_s",
-         "http_status", "transport_error", "business_error_code", "status"],
+         "http_status", "transport_error", "business_error_code", "status", "response_mode"],
     )
     write_csv(
         OUT / "NFR-08_complex_retrieval_performance.csv",
@@ -809,7 +836,11 @@ def run_skill_registry_and_perf(cards: dict[str, Any]) -> None:
          "latency_ms", "response_bytes", "throughput_kb_s",
          "http_status", "transport_error", "business_error_code", "status"],
     )
-    normal_passed = skill_performance_passes(normal_rows, 1000)
+    normal_passed = skill_performance_passes(
+        normal_rows,
+        1000,
+        allowed_statuses={"completed", "accepted"},
+    )
     complex_passed = skill_performance_passes(complex_rows, 30000)
     rows = normal_rows + complex_rows
     max_latency = max((row["latency_ms"] for row in rows if row["latency_ms"] is not None), default=None)

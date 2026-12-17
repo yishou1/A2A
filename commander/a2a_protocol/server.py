@@ -1,5 +1,5 @@
-from fastapi import FastAPI, Depends, HTTPException, Header
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, Depends, HTTPException, Header, Response
+from fastapi.responses import JSONResponse, StreamingResponse
 import uvicorn
 import asyncio
 import json
@@ -7,6 +7,7 @@ import os
 import threading
 import time
 from copy import deepcopy
+from datetime import datetime, timezone
 from urllib.parse import urljoin
 from starlette.concurrency import run_in_threadpool
 
@@ -19,6 +20,7 @@ from observability import exception_diagnostics, log_event
 from resource_monitor import ResourceMonitor, utc_now_iso
 from model_registry import ModelRegistry
 from idempotency_store import IdempotencyStore
+from a2a_protocol.task_store import AsyncTaskStore
 from protocol_contracts import (
     ContractValidationError,
     PROTOCOL_VERSION,
@@ -28,6 +30,14 @@ from protocol_contracts import (
 from skill_catalog import enrich_skill_contract, professional_skills_for_role
 from distributed_coordination.agent_state import AgentCoordinationStore
 from bounded_cache import BoundedLRUCache, env_positive_int, process_rss_bytes
+
+
+DEFAULT_ASYNC_SKILLS = {
+    "decision_planning_analysis",
+    "compliance_authorization",
+    "compliance_authorization_analysis",
+    "plan_strike_control",
+}
 
 def verify_token(authorization: str = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
@@ -180,6 +190,27 @@ class A2ABaseAgent:
             state_db,
             namespace=idempotency_namespace or f"{self.name}:{self.port}",
         )
+        task_db = os.environ.get("A2A_AGENT_TASK_DB")
+        if not task_db:
+            task_db = os.path.join(os.path.dirname(state_db), "agent_tasks.db")
+        self.async_task_store = AsyncTaskStore(
+            task_db,
+            namespace=idempotency_namespace or f"{self.name}:{self.port}",
+        )
+        configured_async_skills = os.environ.get("A2A_ASYNC_SKILLS")
+        self.async_skill_ids = {
+            item.strip()
+            for item in (
+                configured_async_skills.split(",")
+                if configured_async_skills is not None
+                else DEFAULT_ASYNC_SKILLS
+            )
+            if item.strip()
+        }
+        self.async_queue_max = env_positive_int("A2A_ASYNC_QUEUE_MAX", 32)
+        self._async_queue = None
+        self._async_worker_task = None
+        self._async_recovered = False
         self._task_response_cache = BoundedLRUCache(
             max_items=env_positive_int("A2A_AGENT_RESPONSE_CACHE_MAX_ITEMS", 64),
             max_bytes=env_positive_int(
@@ -250,6 +281,9 @@ class A2ABaseAgent:
             "recoveryEndpoint": "/recovery/notify",
             "coordinationEndpoint": "/coordination/cbba",
             "maxConcurrentTasks": self.max_concurrent_tasks,
+            "supportsAsyncTasks": bool(self.async_skill_ids),
+            "asyncSkills": sorted(self.async_skill_ids),
+            "taskStatusEndpoint": "/tasks/{task_id}",
         }
         if self.skills:
             card["skills"] = self.skills
@@ -571,6 +605,146 @@ class A2ABaseAgent:
         with self._state_lock:
             self._metrics["active_tasks"] = max(0, self._metrics["active_tasks"] - 1)
 
+    def _async_skill_enabled(self, skill_id: str | None) -> bool:
+        return bool(skill_id and skill_id in self.async_skill_ids)
+
+    def _async_receipt(self, record: dict, *, ack_latency_ms: float | None = None) -> dict:
+        response = record.get("response")
+        if response and record.get("status") in {"completed", "failed", "expired"}:
+            result = deepcopy(response)
+            result.setdefault("task_id", record["task_id"])
+            return result
+        queue_wait_ms = 0.0
+        if record.get("created_at"):
+            try:
+                created_at = datetime.fromisoformat(record["created_at"])
+                queue_wait_ms = max(
+                    0.0,
+                    (datetime.now(timezone.utc) - created_at).total_seconds() * 1000,
+                )
+            except (TypeError, ValueError):
+                queue_wait_ms = 0.0
+        metrics = {"queue_wait_ms": round(queue_wait_ms, 3)}
+        if ack_latency_ms is not None:
+            metrics["ack_latency_ms"] = round(ack_latency_ms, 3)
+        return build_task_response(
+            workflow_id=record["payload"].get("workflow_id"),
+            work_item=record["work_item"],
+            agent=self.name,
+            role=self.role,
+            command=record["payload"].get("command"),
+            status=record.get("status") or "submitted",
+            metrics=metrics,
+            message="请求已接收，正在处理中",
+            extra={
+                "task_id": record["task_id"],
+                "accepted": True,
+                "polling_url": f"/tasks/{record['task_id']}",
+            },
+        )
+
+    async def _ensure_async_worker(self):
+        if self._async_queue is None:
+            self._async_queue = asyncio.Queue(maxsize=self.async_queue_max)
+        if self._async_worker_task is None or self._async_worker_task.done():
+            self._async_worker_task = asyncio.create_task(self._async_worker_loop())
+        if not self._async_recovered:
+            self._async_recovered = True
+            for record in self.async_task_store.pending(self.async_queue_max):
+                try:
+                    self._async_queue.put_nowait(record["task_id"])
+                except asyncio.QueueFull:
+                    break
+
+    async def _async_worker_loop(self):
+        while True:
+            task_id = await self._async_queue.get()
+            record = None
+            try:
+                record = self.async_task_store.mark_working(task_id)
+                if record is None or record.get("status") in {"completed", "failed", "expired"}:
+                    continue
+                payload = record["payload"]
+                skill_id = (
+                    payload.get("required_skill")
+                    or next(iter(payload.get("required_skills") or []), None)
+                    or payload.get("command")
+                )
+                response = await self._send_message_idempotently(
+                    payload,
+                    skill_id,
+                    record["work_item"],
+                )
+                response = deepcopy(response)
+                response["task_id"] = task_id
+                status = "completed" if is_success_response(response) else "failed"
+                self.async_task_store.finish(task_id, status, response)
+            except Exception as exc:
+                payload = (record or {}).get("payload") or {}
+                response = build_task_error_response(
+                    workflow_id=payload.get("workflow_id"),
+                    work_item=(record or {}).get("work_item") or self._work_item_from_payload(payload),
+                    agent=self.name,
+                    role=self.role,
+                    command=payload.get("command"),
+                    error=str(exc),
+                    error_code=getattr(exc, "code", "ASYNC_TASK_ERROR"),
+                )
+                response["task_id"] = task_id
+                self.async_task_store.finish(task_id, "failed", response)
+                log_event(
+                    "agent_async_task_failed",
+                    agent=self.name,
+                    role=self.role,
+                    task_id=task_id,
+                    work_item=(record or {}).get("work_item"),
+                    **exception_diagnostics(exc),
+                )
+            finally:
+                self._async_queue.task_done()
+
+    async def _submit_async_task(self, payload: dict, skill_id: str, work_item: str):
+        await self._ensure_async_worker()
+        existing = self.async_task_store.get_by_work_item(work_item)
+        if existing is not None:
+            status_code = 200 if existing.get("status") in {"completed", "failed", "expired"} else 202
+            return JSONResponse(
+                status_code=status_code,
+                content=self._async_receipt(existing),
+            )
+        if self._async_queue.full():
+            response = build_task_error_response(
+                workflow_id=payload.get("workflow_id"),
+                work_item=work_item,
+                agent=self.name,
+                role=self.role,
+                command=payload.get("command"),
+                error="async task queue is full",
+                error_code="ASYNC_QUEUE_FULL",
+            )
+            return JSONResponse(status_code=503, content=response)
+        started = time.perf_counter()
+        record, _created = self.async_task_store.create_or_get(work_item, payload)
+        try:
+            self._async_queue.put_nowait(record["task_id"])
+        except asyncio.QueueFull:
+            response = build_task_error_response(
+                workflow_id=payload.get("workflow_id"),
+                work_item=work_item,
+                agent=self.name,
+                role=self.role,
+                command=payload.get("command"),
+                error="async task queue is full",
+                error_code="ASYNC_QUEUE_FULL",
+            )
+            self.async_task_store.finish(record["task_id"], "failed", response)
+            return JSONResponse(status_code=503, content=response)
+        receipt = self._async_receipt(
+            record,
+            ack_latency_ms=(time.perf_counter() - started) * 1000,
+        )
+        return JSONResponse(status_code=202, content=receipt)
+
     def last_error_diagnostics(self):
         with self._state_lock:
             return deepcopy(self._last_error_details)
@@ -880,8 +1054,19 @@ class A2ABaseAgent:
         async def cleanup_workflow_cache(workflow_id: str):
             return self.cleanup_workflow(workflow_id)
 
+        @self.app.get("/tasks/{task_id}")
+        async def get_async_task(task_id: str, token: str = Depends(verify_token)):
+            record = self.async_task_store.get(task_id)
+            if record is None:
+                raise HTTPException(status_code=404, detail="task not found")
+            return self._async_receipt(record)
+
         @self.app.post("/sendMessage")
-        async def send_message(payload: dict, token: str = Depends(verify_token)):
+        async def send_message(
+            payload: dict,
+            response: Response = None,
+            token: str = Depends(verify_token),
+        ):
             skill_id = (
                 payload.get("required_skill")
                 or next(iter(payload.get("required_skills") or []), None)
@@ -901,6 +1086,14 @@ class A2ABaseAgent:
                 )
             self._capture_work_list(payload)
             work_item = self._work_item_from_payload(payload)
+            if self._async_skill_enabled(skill_id):
+                # Direct endpoint calls are used by the existing in-process
+                # business tests and local adapters. Keep their historical
+                # synchronous return contract; real HTTP requests receive a
+                # durable async receipt (the framework injects Response).
+                if response is None:
+                    return await self._send_message_idempotently(payload, skill_id, work_item)
+                return await self._submit_async_task(payload, skill_id, work_item)
             return await self._send_message_idempotently(payload, skill_id, work_item)
         
         @self.app.post("/sendMessageStream")
