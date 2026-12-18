@@ -345,6 +345,24 @@ if [[ -f "$COMMANDER_DIR/build/CMakeCache.txt" ]] \
 fi
 
 echo "[algorithms] starting HTTP services"
+# Fail before launching anything when two independent algorithm cards claim the
+# same port. The track-threat cards are the one intentional exception: they
+# share the mounted track_threat_algorithms service on 9038.
+declare -A algorithm_port_owners=()
+for row in "${ALGORITHM_CARD_ROWS[@]}"; do
+  IFS=$'\t' read -r package_dir algorithm_id version backend_type health_endpoint <<< "$row"
+  if [[ "$backend_type" != "python_http_service" ]] || is_track_threat_mounted_algorithm "$algorithm_id"; then
+    continue
+  fi
+  port="$(url_port "$health_endpoint")"
+  if [[ -n "${algorithm_port_owners[$port]:-}" ]]; then
+    echo "[error] algorithm port $port is claimed by both ${algorithm_port_owners[$port]} and $algorithm_id." >&2
+    echo "[error] align the algorithm cards before starting services." >&2
+    exit 1
+  fi
+  algorithm_port_owners[$port]="$algorithm_id"
+done
+
 track_threat_algorithms_started=0
 for row in "${ALGORITHM_CARD_ROWS[@]}"; do
   IFS=$'\t' read -r package_dir algorithm_id version backend_type health_endpoint <<< "$row"

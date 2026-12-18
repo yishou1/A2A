@@ -40,9 +40,9 @@ machine_spec:
   output_schema_ref: output.schema.json
   runtime:
     backend_type: python_http_service
-    endpoint: http://127.0.0.1:9036/predict
-    health_endpoint: http://127.0.0.1:9036/health
-    metadata_endpoint: http://127.0.0.1:9036/metadata
+    endpoint: http://127.0.0.1:9040/predict
+    health_endpoint: http://127.0.0.1:9040/health
+    metadata_endpoint: http://127.0.0.1:9040/metadata
     timeout_ms: 65000
 
 constraints:
