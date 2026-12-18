@@ -146,7 +146,7 @@ class DeploymentChecks(unittest.TestCase):
     def test_algorithm_services_use_canonical_library_assets(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            card = root / "app/commander/examples/sample/1.0.0/algorithm_card.yaml"
+            card = root / "app/algorithmrepo/examples/sample/1.0.0/algorithm_card.yaml"
             card.parent.mkdir(parents=True)
             card.write_text('algorithm_id: sample\nversion: 1.0.0\nbackend_type: python_http_service\nmachine_spec:\n  runtime:\n    health_endpoint: http://127.0.0.1:9035/health\n')
             entry = root / "app/algorithmrepo/services/sample/app/main.py"

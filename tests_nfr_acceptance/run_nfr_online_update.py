@@ -500,13 +500,13 @@ def run_single_agent_algorithm_selection() -> None:
 
 def run_capability_and_runtime() -> None:
     calls = {
-        "battlefield_rtdetr_detector": "commander/examples/battlefield_rtdetr_detector/1.0.0/golden_cases/case_001_request.json",
-        "supcon_meta_classifier": "commander/examples/supcon_meta_classifier/1.0.0/golden_cases/case_001_request.json",
-        "decision_planning_core": "commander/examples/decision_planning_core/1.0.0/golden_cases/case_001_request.json",
-        "execution_control_planner": "commander/examples/execution_control_planner/1.0.0/golden_cases/case_001_request.json",
-        "closed_loop_decision_advisor": "commander/examples/closed_loop_decision_advisor/1.0.0/golden_cases/case_001_request.json",
-        "mission_completion_scorer": "commander/examples/mission_completion_scorer/1.0.0/golden_cases/case_001_request.json",
-        "trajectory_linear_predictor": "commander/examples/trajectory_linear_predictor/1.0.0/golden_cases/case_001_request.json",
+        "battlefield_rtdetr_detector": "algorithmrepo/examples/battlefield_rtdetr_detector/1.0.0/golden_cases/case_001_request.json",
+        "supcon_meta_classifier": "algorithmrepo/examples/supcon_meta_classifier/1.0.0/golden_cases/case_001_request.json",
+        "decision_planning_core": "algorithmrepo/examples/decision_planning_core/1.0.0/golden_cases/case_001_request.json",
+        "execution_control_planner": "algorithmrepo/examples/execution_control_planner/1.0.0/golden_cases/case_001_request.json",
+        "closed_loop_decision_advisor": "algorithmrepo/examples/closed_loop_decision_advisor/1.0.0/golden_cases/case_001_request.json",
+        "mission_completion_scorer": "algorithmrepo/examples/mission_completion_scorer/1.0.0/golden_cases/case_001_request.json",
+        "trajectory_linear_predictor": "algorithmrepo/examples/trajectory_linear_predictor/1.0.0/golden_cases/case_001_request.json",
     }
     runtime = {}
     for algorithm_id, rel in calls.items():
@@ -793,7 +793,7 @@ def run_skill_registry_and_perf(cards: dict[str, Any]) -> None:
                 }
             )
     complex_rows = []
-    rag_payload = load_sample("commander/examples/synapse_rag_retriever/1.0.0/golden_cases/case_001_request.json")
+    rag_payload = load_sample("algorithmrepo/examples/synapse_rag_retriever/1.0.0/golden_cases/case_001_request.json")
     preflight = retrieval_registry_preflight(rag_payload)
     if preflight["status"] == "ready":
         for iteration in range(1, 6):
@@ -865,7 +865,7 @@ def run_skill_registry_and_perf(cards: dict[str, Any]) -> None:
 
 
 def run_cpp_bridge_and_linux_start() -> None:
-    trajectory = load_sample("commander/examples/trajectory_linear_predictor/1.0.0/golden_cases/case_001_request.json")
+    trajectory = load_sample("algorithmrepo/examples/trajectory_linear_predictor/1.0.0/golden_cases/case_001_request.json")
     result = post_json("http://127.0.0.1:8088/run", trajectory, timeout=20)
     body = result["body"] if isinstance(result["body"], dict) else {}
     write_text(
@@ -943,9 +943,9 @@ def run_cpp_bridge_and_linux_start() -> None:
 
 def run_module_reuse_dynamic() -> None:
     cases = {
-        "trajectory_linear_predictor": "commander/examples/trajectory_linear_predictor/1.0.0/golden_cases/case_001_request.json",
-        "mission_completion_scorer": "commander/examples/mission_completion_scorer/1.0.0/golden_cases/case_001_request.json",
-        "decision_planning_core": "commander/examples/decision_planning_core/1.0.0/golden_cases/case_001_request.json",
+        "trajectory_linear_predictor": "algorithmrepo/examples/trajectory_linear_predictor/1.0.0/golden_cases/case_001_request.json",
+        "mission_completion_scorer": "algorithmrepo/examples/mission_completion_scorer/1.0.0/golden_cases/case_001_request.json",
+        "decision_planning_core": "algorithmrepo/examples/decision_planning_core/1.0.0/golden_cases/case_001_request.json",
     }
     runs = []
     for algorithm_id, rel in cases.items():

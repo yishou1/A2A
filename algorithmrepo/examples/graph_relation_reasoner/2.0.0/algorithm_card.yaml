@@ -61,6 +61,10 @@ resource_requirements:
   disk_mb: 2048
 
 model_profile:
+  parameter_count: 22951
+  parameter_count_text: "22,951 reference parameters per request: 3,078 type-name router parameters plus one selected 19,873-parameter temporal GRU-GNN expert"
+  flops: 0
+  flops_text: "input-dependent ONNX router plus selected temporal GRU-GNN expert; no single fixed FLOP count is declared for variable history and graph sizes"
   router_parameter_count: 3078
   expert_count: 4
   precision: fp32

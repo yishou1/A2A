@@ -194,7 +194,7 @@ export GATEWAY_PUBLIC_BASE_URL="${GATEWAY_PUBLIC_BASE_URL:-http://127.0.0.1:8030
 PUBLIC_BIND_HOST="${PUBLIC_BIND_HOST:-127.0.0.1}"
 
 algorithm_card_rows() {
-  "$A2A_PYTHON" "$SCRIPT_DIR/algorithm_packages.py" "$COMMANDER_DIR/examples"
+  "$A2A_PYTHON" "$SCRIPT_DIR/algorithm_packages.py" "$ALGORITHM_CARD_ROOT"
 }
 
 url_port() {
@@ -400,7 +400,7 @@ for row in "${ALGORITHM_CARD_ROWS[@]}"; do
       continue
     fi
   elif ! "$COMMANDER_DIR/build/algolib" register \
-    "$COMMANDER_DIR/examples/$package_dir/$version/algorithm_card.yaml" >/dev/null; then
+    "$ALGORITHM_CARD_ROOT/$package_dir/$version/algorithm_card.yaml" >/dev/null; then
     echo "[warn] failed to register $algorithm_id; continuing startup." >&2
     continue
   fi

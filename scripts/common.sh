@@ -9,6 +9,10 @@ RUNTIME_DIR="$ROOT_DIR/.runtime"
 LOG_DIR="$RUNTIME_DIR/logs"
 PID_DIR="$RUNTIME_DIR/pids"
 ALGOLIB_DIR="$RUNTIME_DIR/algolib"
+# Algorithm cards are maintained in the standalone algorithm repository and
+# are the canonical source for both local and container registration.
+ALGORITHM_CARD_ROOT="${ALGORITHM_CARD_ROOT:-$ROOT_DIR/algorithmrepo/examples}"
+export ALGORITHM_CARD_ROOT
 
 mkdir -p "$LOG_DIR" "$PID_DIR" "$ALGOLIB_DIR"
 

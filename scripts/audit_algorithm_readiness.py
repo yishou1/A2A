@@ -365,7 +365,8 @@ def main():
     if 'error' in registry or not isinstance((registry.get('body') or {}).get('algorithms'), list):
         raise SystemExit(f'Cannot establish active algorithm inventory: {registry}')
     active = {item['algorithm_id'] for item in registry['body']['algorithms']}
-    cards = sorted((root / 'commander/examples').glob('*/[0-9]*.[0-9]*.[0-9]*/algorithm_card.yaml'))
+    # Runtime registration uses the canonical algorithm repository cards.
+    cards = sorted((root / 'algorithmrepo/examples').glob('*/[0-9]*.[0-9]*.[0-9]*/algorithm_card.yaml'))
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows = list(pool.map(lambda card: inspect_package(root, card, active), cards))
     provenance = {}

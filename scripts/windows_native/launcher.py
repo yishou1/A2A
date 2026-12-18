@@ -437,7 +437,7 @@ def cli(args: list[str], env: dict) -> dict:
 def register_algorithms(env: dict) -> None:
     import yaml
     report = []
-    for path in sorted((ROOT / "app/commander/examples").glob("*/1.0.0/algorithm_card.yaml")):
+    for path in sorted((ROOT / "app/algorithmrepo/examples").glob("*/1.0.0/algorithm_card.yaml")):
         card = yaml.safe_load(path.read_text(encoding="utf-8"))
         algorithm_id, version, backend = card["algorithm_id"], card["version"], card["backend_type"]
         key = [algorithm_id, version, backend]

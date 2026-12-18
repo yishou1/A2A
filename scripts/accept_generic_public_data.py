@@ -50,8 +50,9 @@ class Acceptance:
         self.manifest = json.loads((self.data_root / 'manifest.json').read_text(encoding='utf-8'))
         self.results, self.calls, self.observations = [], [], {}
         self.attempts = 0
+        self.card_root = root / 'algorithmrepo/examples'
         self.cards = {
-            name: yaml.safe_load((root / 'commander/examples' / name / '1.0.0/algorithm_card.yaml').read_text(encoding='utf-8'))
+            name: yaml.safe_load((self.card_root / name / '1.0.0/algorithm_card.yaml').read_text(encoding='utf-8'))
             for name in self.IDS
         }
         self.environment = dict(os.environ)
@@ -93,7 +94,7 @@ class Acceptance:
         require(not Path(self.environment['ALGOLIB_REGISTRY_PATH']).exists(), 'Use a fresh report directory; never overwrite an existing audit registry')
         require(self.cli.is_file(), f'AlgoLib executable not found at {self.cli}. Set --algolib to the executable in your build directory.')
         for algorithm in self.IDS:
-            package = self.root / 'commander/examples' / algorithm / '1.0.0'
+            package = self.card_root / algorithm / '1.0.0'
             for args in (['register', str(package)], ['activate', algorithm, '1.0.0', 'python_http_service']):
                 result = subprocess.run([str(self.cli), *args], env=self.environment, cwd=self.root / 'commander', capture_output=True, text=True, timeout=20)
                 require(result.returncode == 0, result.stdout + result.stderr)

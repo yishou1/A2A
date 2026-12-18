@@ -41,3 +41,10 @@ resource_requirements:
   recommended_bandwidth_mbps: 10
   bandwidth_basis: "structured feature or coordination payload baseline"
   disk_mb: 2048
+
+model_profile:
+  parameter_count: 0
+  parameter_count_text: "No trainable parameters are bundled by the graph traversal service; embedding and LLM parameters belong to the shared, runtime-configured SynapseRAG backend."
+  flops: 0
+  flops_text: "No fixed FLOP count is declared for graph traversal; the cost depends on the persisted graph, query limits, and any runtime-configured upstream model."
+  precision: runtime_configured_external_models

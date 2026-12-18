@@ -284,7 +284,7 @@ def function_points_for_card(card: dict[str, Any]) -> list[str]:
 
 def evidence_path_for_card(card: dict[str, Any], registry_path: Path | None) -> str:
     aid = str(card.get("algorithm_id") or "")
-    for base in [ROOT / "commander" / "examples", ROOT / "algorithmrepo" / "examples"]:
+    for base in [ROOT / "algorithmrepo" / "examples", ROOT / "commander" / "examples"]:
         path = base / aid / "1.0.0" / "algorithm_card.yaml"
         if path.is_file():
             return str(path.relative_to(ROOT))
@@ -1241,7 +1241,7 @@ def nfr12() -> dict[str, Any]:
     consistency_rows = [
         {"document": "README.md", "interface_or_claim": "start.sh --offline", "code_evidence": "scripts/start.sh exists", "status": "PASS" if (ROOT / "scripts/start.sh").is_file() else "FAIL", "notes": ""},
         {"document": "README.md", "interface_or_claim": "status.sh", "code_evidence": "scripts/status.sh exists", "status": "PASS" if (ROOT / "scripts/status.sh").is_file() else "FAIL", "notes": ""},
-        {"document": "algorithm cards", "interface_or_claim": "algorithm_card.yaml packages", "code_evidence": "commander/examples/*/1.0.0/algorithm_card.yaml", "status": "PASS", "notes": ""},
+        {"document": "algorithm cards", "interface_or_claim": "algorithm_card.yaml packages", "code_evidence": "algorithmrepo/examples/*/1.0.0/algorithm_card.yaml", "status": "PASS", "notes": ""},
     ]
     write_csv(OUT / "NFR-12_doc_code_consistency.csv", consistency_rows, [
         "document", "interface_or_claim", "code_evidence", "status", "notes",

@@ -41,3 +41,10 @@ resource_requirements:
   recommended_bandwidth_mbps: 10
   bandwidth_basis: "structured feature or coordination payload baseline"
   disk_mb: 2048
+
+model_profile:
+  parameter_count: 0
+  parameter_count_text: "No model weights are bundled in this service card; the embedding and optional LLM models are externally configured at runtime, so parameter count is not a fixed package property."
+  flops: 0
+  flops_text: "No fixed FLOP count is declared; request cost varies with the configured embedding/LLM models, token lengths, and number of retrieved contexts."
+  precision: runtime_configured_external_models

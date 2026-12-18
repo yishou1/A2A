@@ -79,7 +79,10 @@ resource_requirements:
 
 model_profile:
   parameter_count: 16673
-  parameter_count_text: 16.7K dense message-passing GNN parameters
+  parameter_count_text: "16,673 parameters from the persisted small-profile dense message-passing GNN"
+  flops: 1916050
+  flops_text: "1,916,050 profiler lower-bound FLOPs for nodes=[1,10,7] and edges=[1,10,10,6]; dense message passing scales approximately O(N^2), and N=10 is a reference profile rather than an API-enforced limit"
+  flops_input_shape: [1, 10, 7]
   model_size_mb: 2
   precision: fp32
 

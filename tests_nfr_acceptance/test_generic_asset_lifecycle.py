@@ -18,7 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ALGORITHM_ID = "onnx_text_classifier"
-FIXTURE = ROOT / "commander/examples" / ALGORITHM_ID / "1.0.0"
+FIXTURE = ROOT / "algorithmrepo/examples" / ALGORITHM_ID / "1.0.0"
 
 
 @contextmanager

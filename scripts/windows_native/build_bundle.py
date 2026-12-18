@@ -188,7 +188,7 @@ def service_config(output):
         "http://127.0.0.1:8000/api/health", [8000],
         cwd=app + "/algorithmrepo/services/synapserag", indexed=True, timeout=600)
     mounted = False
-    for path in sorted((output / "app/commander/examples").glob("*/1.0.0/algorithm_card.yaml")):
+    for path in sorted((output / "app/algorithmrepo/examples").glob("*/1.0.0/algorithm_card.yaml")):
         card = yaml.safe_load(path.read_text(encoding="utf-8"))
         if card["backend_type"] != "python_http_service":
             continue

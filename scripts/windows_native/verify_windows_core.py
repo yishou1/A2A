@@ -30,7 +30,7 @@ def main():
                ALGOLIB_EXECUTION_LOG_PATH=str(args.report_dir / "executions.jsonl"))
     key = ["intent_gaussian_naive_bayes_onnx", "1.0.0", "onnx"]
     cli = str(root / "runtime/algolib/algolib.exe")
-    for command in (["register", str(root / "app/commander/examples" / key[0] / key[1] / "algorithm_card.yaml")],
+    for command in (["register", str(root / "app/algorithmrepo/examples" / key[0] / key[1] / "algorithm_card.yaml")],
                     ["validate", *key], ["activate", *key]):
         result = subprocess.run([cli, *command], env=env, cwd=args.report_dir,
                                 capture_output=True, text=True, encoding="utf-8", timeout=60)
